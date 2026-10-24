@@ -30,6 +30,7 @@ const srv = app.listen(4012, async () => {
   r = await j('/api/runs/import', 'POST', { runs: [{ ...run, fileHash: 'withhist1234', hrZones: { z1: 0, z2: 5, z3: 600, z4: 0, z5: 0, hist: { '150': 600, '120': 5 } } }] }); t('runs import keeps the heart-rate histogram', r[0] === 201 && calls.at(-1)[2].data[0].hrZones.hist['150'] === 600);
   r = await j('/api/runs/import', 'POST', { runs: [{ ...run, fileHash: 'oldzones1234', hrZones: { z1: 1, z2: 2, z3: 3, z4: 4, z5: 5 } }] }); t('runs import still accepts plain z1..z5 zones', r[0] === 201);
   r = await j('/api/runs/import', 'POST', { runs: [{ ...run, fileHash: 'badhist12345', hrZones: { hist: { '150': 'lots' } } }] }); t('runs import rejects a non-numeric histogram', r[0] === 400);
+  r = await j('/api/runs', 'GET'); t('runs list sends each run\'s km splits (pace zones) but not route/streams', r[0] === 200 && calls.at(-1)[2].select.splits === true && !calls.at(-1)[2].select.route && !calls.at(-1)[2].select.streams);
   r = await j('/api/runs/settings', 'GET'); t('max heart rate setting: none saved yet -> null (not caught by /:id)', r[0] === 200 && r[1].maxHr === null);
   r = await j('/api/runs/settings', 'PUT', { maxHr: 188 }); t('max heart rate setting saves', r[0] === 200 && r[1].maxHr === 188 && calls.at(-1)[0] === 'userProfile' && calls.at(-1)[2].where.userId === 'u1');
   r = await j('/api/runs/settings', 'PUT', { maxHr: null }); t('max heart rate setting can be cleared (back to automatic)', r[0] === 200 && r[1].maxHr === null);

@@ -129,6 +129,46 @@
   /** Seconds in the 5 zones for a run's points, or null when it has no heart rate. */
   function hrZones(pts, mov, maxHr) { const h = hrHist(pts, mov); return h ? zonesFromHist(h, maxHr) : null; }
 
+  // ── Pace zones (six, slowest first) ──
+  // Measured against a "threshold pace": the pace you could hold for about an hour. It is worked out from the runner's own
+  // best efforts, so it moves as they get fitter. A zone starts where speed reaches this share of threshold speed.
+  const PACE_ZONE_CUTS = [0.78, 0.88, 0.95, 1.02, 1.12];
+
+  /** Threshold pace in sec/km from a list of runs, or null. Each best effort of 3 km or more (and each whole run of 3 km or
+      more) is projected to one hour with the usual race-time rule (time grows as distance ^ 1.06); the fastest projection wins. */
+  function thresholdPace(runs) {
+    let best = null;
+    const consider = (d, t) => {
+      if (!(d >= 3000 && t > 0) || t / (d / 1000) < 150) return;               // under 3 km is too short; faster than 2:30 /km is a GPS glitch
+      const pace = 3600 / ((d / 1000) * Math.pow(3600 / t, 1 / 1.06));
+      if (best == null || pace < best) best = pace;
+    };
+    for (const r of runs || []) {
+      for (const [k, t] of Object.entries(r.bestEfforts || {})) consider(+k, +t);
+      consider(r.distanceM, r.movingSec);
+    }
+    return best == null ? null : Math.round(best);
+  }
+
+  /** Which zone (0 = zone 1 ... 5 = zone 6) a pace in sec/km falls in. */
+  function paceZoneIndex(pace, tp) { const ratio = tp / pace; return PACE_ZONE_CUTS.filter(c => ratio >= c).length; }
+
+  /** [slowest, fastest] pace in sec/km of each zone; null is an open end. */
+  function paceZoneBounds(tp) { const b = PACE_ZONE_CUTS.map(c => tp / c); return [[null, b[0]], [b[0], b[1]], [b[1], b[2]], [b[2], b[3]], [b[3], b[4]], [b[4], null]]; }
+
+  /** Seconds in each of the six zones across runs, from each run's kilometre splits plus the part-kilometre left over
+      (which is the whole run when it has no splits). */
+  function paceZones(runs, tp) {
+    const z = [0, 0, 0, 0, 0, 0];
+    for (const r of runs || []) {
+      let t = 0, d = 0;
+      for (const s of Array.isArray(r.splits) ? r.splits : []) if (s && s.sec > 0) { z[paceZoneIndex(s.sec, tp)] += s.sec; t += s.sec; d += 1000; }
+      const remD = (r.distanceM || 0) - d, remT = (r.movingSec || 0) - t;
+      if (remD >= 100 && remT > 0) z[paceZoneIndex(remT / (remD / 1000), tp)] += remT;
+    }
+    return z.map(Math.round);
+  }
+
   function sampleIdx(n, max) { if (n <= max) return Array.from({ length: n }, (_, i) => i); return Array.from({ length: max }, (_, i) => Math.round((i * (n - 1)) / (max - 1))); }
 
   /** Pace per point over a +/- window of moving time, so the chart isn't jagged. */
@@ -186,7 +226,7 @@
       splits: null, hrZones: null, bestEfforts: null, route: null, streams: null, fileHash: row.fileHash, sourceFormat: 'csv' } };
   }
 
-  const api = { buildRun, buildSummaryRun, isRunSport, haversine, track, elevationGain, splits, bestEfforts, hrZones, hrHist, zonesFromHist, zoneBounds, BEST_TARGETS };
+  const api = { buildRun, buildSummaryRun, isRunSport, haversine, track, elevationGain, splits, bestEfforts, hrZones, hrHist, zonesFromHist, zoneBounds, thresholdPace, paceZoneIndex, paceZoneBounds, paceZones, PACE_ZONE_CUTS, BEST_TARGETS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (root.Grid = root.Grid || {}).runParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);

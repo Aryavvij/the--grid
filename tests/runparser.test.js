@@ -103,3 +103,23 @@ t('11 stored z1..z5 equal the histogram at the default max', JSON.stringify({ z1
 const glitch = P.buildRun(gen([{ m: 2000, pace: 300 }], { hr: 255 }), meta).run;
 t('11 impossible readings (255 bpm) are not counted', glitch.hrZones === null);
 t('11 histogram stays small (<80 bins) for a long varied run', Object.keys(P.buildRun(gen([{ m: 21400, pace: 330 }], { hr: 150 }), meta).run.hrZones.hist).length < 80);
+
+// 12. pace zones: six zones as shares of a threshold pace estimated from the runner's own best efforts
+t('12 threshold from a 25:00 5K is ~5:15 /km (one-hour pace)', near(P.thresholdPace([{ distanceM: 5000, movingSec: 1500, bestEfforts: { '5000': 1500 } }]), 315, 1));
+t('12 threshold from a 50:00 10K is ~5:03 /km', near(P.thresholdPace([{ distanceM: 10000, movingSec: 3000, bestEfforts: { '10000': 3000 } }]), 303, 1));
+t('12 the fastest projection wins', near(P.thresholdPace([{ distanceM: 5000, movingSec: 1800 }, { distanceM: 5000, movingSec: 1500 }, { distanceM: 8000, movingSec: 3300 }]), 315, 1));
+t('12 a whole run of 3 km+ counts when it has no best efforts (csv summary)', P.thresholdPace([{ distanceM: 6000, movingSec: 2100 }]) > 0);
+t('12 runs under 3 km give no threshold', P.thresholdPace([{ distanceM: 2900, movingSec: 900, bestEfforts: { '1000': 270 } }]) === null && P.thresholdPace([]) === null);
+t('12 a GPS glitch (a 5K in 5 minutes) is ignored', P.thresholdPace([{ distanceM: 5000, movingSec: 300, bestEfforts: { '5000': 300 } }]) === null);
+const tp12 = 315;
+t('12 paces fall in zones 1 to 6', [420, 380, 340, 320, 300, 270, 240].map(p => P.paceZoneIndex(p, tp12) + 1).join() === '1,2,3,4,5,6,6');
+t('12 threshold pace itself is zone 4', P.paceZoneIndex(315, tp12) === 3);
+t('12 a zone starts exactly at its share of threshold speed (78% -> zone 2)', P.paceZoneIndex(tp12 / 0.78, tp12) === 1 && P.paceZoneIndex(tp12 / 0.78 + 0.5, tp12) === 0);
+const zb = P.paceZoneBounds(tp12);
+t('12 six pace ranges, open at both ends, slow to fast', zb.length === 6 && zb[0][0] === null && zb[5][1] === null && zb.every((b, i) => i === 0 || b[0] === zb[i - 1][1]) && zb.slice(1, 5).every(b => b[0] > b[1]));
+let pz = P.paceZones([{ distanceM: 2500, movingSec: 850, splits: [{ sec: 340 }, { sec: 340 }] }, { distanceM: 1200, movingSec: 420 }], tp12);
+t('12 time in zone: splits + part-km left over + a run with no splits', JSON.stringify(pz) === '[0,0,1270,0,0,0]', JSON.stringify(pz));
+pz = P.paceZones([{ distanceM: 3000, movingSec: 900, splits: [{ sec: 400 }, { sec: 300 }, { sec: 200 }] }], tp12);
+t('12 a run with fast and slow kilometres is split across zones', pz[1] === 400 && pz[4] === 300 && pz[5] === 200 && pz.reduce((a, c) => a + c, 0) === 900, JSON.stringify(pz));
+t('12 junk splits and tiny leftovers are ignored', P.paceZones([{ distanceM: 1050, movingSec: 330, splits: [{ sec: null }, { sec: 0 }, null] }, { distanceM: 50, movingSec: 20 }], tp12).reduce((a, c) => a + c, 0) === 330);
+t('12 splits stay in the API list', /splits:\s*true/.test(src));

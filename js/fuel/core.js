@@ -141,20 +141,19 @@
 
   /** Data access: demo mode reads seeded mock data, login mode calls the API (through the cache above). */
   const fetchFresh = async (kind, params) => {
-    const map = { runs: '/api/runs', presets: '/api/nutrition/presets', foodlog: '/api/nutrition/log', targets: '/api/nutrition/targets', water: '/api/nutrition/water', burn: '/api/progress/burn', runset: '/api/runs/settings' };
+    const map = { runs: '/api/runs', presets: '/api/nutrition/presets', foodlog: '/api/nutrition/log', targets: '/api/nutrition/targets', water: '/api/nutrition/water', burn: '/api/progress/burn' };
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== '')).toString();
     const timeout = new Promise((_, rej) => setTimeout(() => rej({ message: 'request timed out after 20s' }), 20000));
     const r = await Promise.race([gridFetch(map[kind] + (qs ? '?' + qs : ''), { cache: 'no-store' }), timeout]);
     // validate the shape so one odd response can never crash a page: lists must be arrays, targets an object or null
     if (kind === 'targets') { if (r == null || (typeof r === 'object' && !Array.isArray(r) && 'calories' in r)) return r || null; throw { message: 'unexpected response for targets' }; }
-    if (kind === 'runset') { if (r && typeof r === 'object' && !Array.isArray(r) && 'maxHr' in r) return r; throw { message: 'unexpected response for runset' }; }
     if (!Array.isArray(r)) throw { message: 'unexpected response for ' + kind + ' (expected a list)' };
     return r;
   };
   const failedRequest = (kind, e) => {
     console.warn('[fuel] ' + kind + ' fetch failed:', e);
     (G.problems = G.problems || []).push({ kind, status: e && e.status, message: (e && e.message) || String(e) });
-    return kind === 'targets' || kind === 'runset' ? null : [];
+    return kind === 'targets' ? null : [];
   };
 
   G.data = async (kind, params = {}) => {
@@ -187,7 +186,7 @@
   // usual requests are fetched in the background. Once a page has been opened, the
   // requests it actually made are replayed instead (kept with the cache).
   const FIRST_VISIT = {
-    runs:      [['runs', { limit: 5000 }], ['runset', {}]],
+    runs:      [['runs', { limit: 5000 }]],
     nutrition: [['presets', {}], ['foodlog', { from: '@-34', to: '@0' }], ['water', { from: '@-34', to: '@0' }], ['targets', {}]],
   };
   G.prefetch = async () => {

@@ -10,7 +10,7 @@ const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD
 
 // ─── List / detail ────────────────────────────────────────────────────────────
 
-// GET /api/runs?from=&to=&limit=  — list view omits the heavy route/streams columns
+// GET /api/runs?from=&to=&limit=  — list view omits the heavy route/streams columns (splits are small and kept)
 router.get('/', async (req, res, next) => {
   try {
     const q = z.object({ from: dateStr.optional(), to: dateStr.optional(), limit: z.coerce.number().int().min(1).max(5000).default(1000) }).safeParse(req.query);
@@ -23,7 +23,7 @@ router.get('/', async (req, res, next) => {
       select: {
         id: true, date: true, startTime: true, name: true, distanceM: true, movingSec: true, elapsedSec: true,
         avgHr: true, maxHr: true, cadence: true, elevGainM: true, calories: true, gear: true, sourceFormat: true,
-        hrZones: true, bestEfforts: true,
+        hrZones: true, bestEfforts: true, splits: true,           // splits: the pace-zone chart needs each run's km paces
       },
     }));
   } catch (err) { next(err); }

@@ -4,10 +4,9 @@
   const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const DOW = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
   const BEST = [['1000', '1 KM'], ['1609', '1 MILE'], ['3000', '3 KM'], ['5000', '5 KM'], ['10000', '10 KM'], ['15000', '15 KM'], ['21098', '21 KM']];
-  const ZCOL = ['#3b82f6', '#14b8a6', '#76b372', '#f97316', '#ef4444'];
-  const ZNAME = ['VERY LIGHT', 'EASY', 'MODERATE', 'HARD', 'MAXIMUM'];
-  let demoSet = { maxHr: null };                         // demo mode keeps the chosen max heart rate here (gone on reload, like the rest of the demo)
-  const st = { mode: 'year', year: null, month: null, detail: null, sort: ['date', -1], bestKey: '5000', report: null, importing: null, showAllRuns: false, zoneAll: false };
+  const ZCOL = ['#3b82f6', '#14b8a6', '#76b372', '#eab308', '#f97316', '#ef4444'];      // pace zones 1 to 6, slowest first
+  const ZNAME = ['RECOVERY', 'EASY', 'TEMPO', 'THRESHOLD', 'VO2 MAX', 'ANAEROBIC'];
+  const st = { mode: 'year', year: null, month: null, detail: null, sort: ['date', -1], bestKey: '5000', report: null, importing: null, showAllRuns: false };
 
   const pace = (r) => r.movingSec / (r.distanceM / 1000);
   const dowIdx = (iso) => (new Date(iso + 'T12:00:00').getDay() + 6) % 7;
@@ -37,18 +36,13 @@
       let all = [];
       const load = async () => { all = (await G.data('runs', { limit: 5000 })).slice().sort((a, b) => (a.startTime < b.startTime ? -1 : 1)); };
       await load();
-      let set = { maxHr: null }, curInP = [];
-      const loadSet = async () => { set = G.isDemo() ? demoSet : ((await G.data('runset')) || { maxHr: null }); };
-      await loadSet();
+      let curInP = [];
 
-      // ── heart-rate zones ──
-      // Every run keeps its seconds at each heart rate, so zones are built here from all of them against ONE max heart rate:
-      // the one you set, or else the highest heart rate recorded in any of your runs.
-      const hasHr = (r) => !!(r.hrZones && (r.hrZones.hist || r.hrZones.z1 != null));
-      const seenMax = () => Math.max(0, ...all.map(r => (r.maxHr >= 100 && r.maxHr <= 230 ? r.maxHr : 0)));
-      const maxInfo = () => (set && set.maxHr ? { bpm: set.maxHr, src: 'SET BY YOU' } : seenMax() ? { bpm: seenMax(), src: 'HIGHEST IN YOUR RUNS' } : { bpm: 190, src: 'DEFAULT' });
-      const zonesOf = (r, bpm) => (r.hrZones && r.hrZones.hist ? G.runParser.zonesFromHist(r.hrZones.hist, bpm) : r.hrZones || {});     // older runs only have fixed zones
-      const zoneRanges = (bpm) => { const b = G.runParser.zoneBounds(bpm); return ['<' + b[0], b[0] + '–' + (b[1] - 1), b[1] + '–' + (b[2] - 1), b[2] + '–' + (b[3] - 1), b[3] + '+']; };
+      // ── pace zones: six zones as shares of a threshold pace (the pace you could hold for about an hour), worked out from
+      // all your runs' best efforts so it follows your fitness. Time in each zone comes from the kilometre splits. ──
+      const RP = () => G.runParser;
+      const mmss = (sec) => { const t = Math.round(sec); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+      const zoneRange = (b) => (b[0] == null ? 'SLOWER THAN ' + mmss(b[1]) : b[1] == null ? 'FASTER THAN ' + mmss(b[0]) : mmss(b[0]) + ' – ' + mmss(b[1]));
 
       const doImport = async (fileList) => {
         const files = [...fileList]; if (!files.length) return;
@@ -110,7 +104,7 @@
           : all.filter(r => { const d = new Date(st.year, st.month - 1, 1); return +r.date.slice(0, 4) === d.getFullYear() && +r.date.slice(5, 7) - 1 === d.getMonth(); });
         curInP = inP;
         const cur = summarise(inP), prv = summarise(prevP), vs = st.mode === 'year' ? 'vs last yr' : 'vs last mo';
-        const ids = {}; ['main', 'heat', 'pace', 'yoy', 'wk', 'hist', 'dow', 'tod', 'sc', 'pr'].forEach(k => { ids[k] = G.uid(); });
+        const ids = {}; ['main', 'heat', 'pace', 'yoy', 'wk', 'hist', 'dow', 'tod', 'pr'].forEach(k => { ids[k] = G.uid(); });
 
         root.innerHTML = `${importCard()}
           <div class="hl-grid" style="grid-template-columns:auto auto 1fr;align-items:center;margin:14px 0">
@@ -127,11 +121,11 @@
           </div>
           <div class="hl-grid hl-g2">
             ${G.card(st.mode === 'year' ? 'DISTANCE BY MONTH · KM' : 'WEEKLY MILEAGE · KM', `<div class="hl-chart sm" id="${ids.main}"></div>`)}
-            ${st.mode === 'year' ? G.card('CUMULATIVE DISTANCE · THIS YEAR VS LAST', `<div class="hl-chart sm" id="${ids.yoy}"></div>`) : G.card('PACE VS HEART RATE', `<div class="hl-chart sm" id="${ids.sc}"></div>`, '<span class="hl-note">DOWN-RIGHT OVER TIME = FITTER</span>')}
+            ${st.mode === 'year' ? G.card('CUMULATIVE DISTANCE · THIS YEAR VS LAST', `<div class="hl-chart sm" id="${ids.yoy}"></div>`) : G.card('PACE ZONES', '<div id="pzbox"></div>', '<span class="hl-note">SHARE OF TIME</span>')}
           </div>
           ${st.mode === 'year' ? `<div class="hl-grid hl-g2">
             ${G.card('AVERAGE PACE BY MONTH · MIN/KM', `<div class="hl-chart sm" id="${ids.pace}"></div>`, '<span class="hl-note">LOWER IS FASTER</span>')}
-            ${G.card('PACE VS HEART RATE', `<div class="hl-chart sm" id="${ids.sc}"></div>`, '<span class="hl-note">DOWN-RIGHT OVER TIME = FITTER</span>')}
+            ${G.card('PACE ZONES', '<div id="pzbox"></div>', '<span class="hl-note">SHARE OF TIME</span>')}
           </div>
           <div class="hl-grid hl-g21">
             ${G.card('WEEKLY DISTANCE · 4-WEEK AVERAGE', `<div class="hl-chart sm" id="${ids.wk}"></div>`, '<span id="ramp"></span>')}
@@ -140,9 +134,6 @@
           <div class="hl-grid hl-g2">
             ${G.card('DAY OF WEEK', `<div class="hl-chart sm" id="${ids.dow}"></div>`)}
             ${G.card('TIME OF DAY', `<div class="hl-chart sm" id="${ids.tod}"></div>`)}
-          </div>
-          <div style="margin-bottom:14px">
-            ${G.card('HEART-RATE ZONES', '<div id="zbox"></div>', `<span style="display:flex;gap:8px;align-items:center"><span class="hl-pills">${[['period', st.mode === 'year' ? 'THIS YEAR' : 'THIS MONTH'], ['all', 'ALL RUNS']].map(([k, l]) => `<button class="hl-pill ${(st.zoneAll ? 'all' : 'period') === k ? 'on' : ''}" data-zscope="${k}">${l}</button>`).join('')}</span><button class="hl-btn" data-zset>MAX HR</button></span>`)}
           </div>` : G.empty('NO RUNS IN THIS PERIOD')}
           <div class="fin-group-label">RECORDS</div>
           ${G.card('PERSONAL BESTS', '<div id="pbs"></div>', '<span class="hl-note">FASTEST WINDOW WITHIN A RUN · NEEDS A TRACK FILE</span>')}
@@ -162,42 +153,18 @@
         pbs(); list(inP); bind();
       };
 
-      /** Pie + table of time in each zone, summed over the runs in view (this period, or every run). */
-      const drawZones = (inP) => {
-        const box = root.querySelector('#zbox'); if (!box) return;
+      /** Pie + table of time in each pace zone for the runs in view. */
+      const drawPaceZones = (inP) => {
+        const box = root.querySelector('#pzbox'); if (!box) return;
         box.querySelectorAll('.hl-chart').forEach(el => { const c = echarts.getInstanceByDom(el); if (c) c.dispose(); });
-        const scope = st.zoneAll ? all : inP, withHr = scope.filter(hasHr);
-        if (!all.some(hasHr)) { box.innerHTML = G.empty(`NONE OF YOUR ${all.length} RUN${all.length === 1 ? '' : 'S'} HAVE HEART-RATE READINGS<br><span style="text-transform:none;line-height:1.8">Runs recorded on a phone without a heart-rate sensor (Strava phone recordings included) carry none. Import runs recorded with a watch or chest strap and the zones are built here from every one of them.</span>`); return; }
-        if (!withHr.length) { box.innerHTML = G.empty('NO HEART-RATE DATA IN THIS PERIOD<br><span style="text-transform:none">Switch to ALL RUNS to include every run.</span>'); return; }
-        const mi = maxInfo(), rng = zoneRanges(mi.bpm), zs = withHr.map(r => zonesOf(r, mi.bpm));
-        const sums = [1, 2, 3, 4, 5].map(i => S.sum(zs.map(z => z['z' + i]))), tot = S.sum(sums) || 1, cid = G.uid();
-        box.innerHTML = `<div class="hl-grid hl-g2" style="align-items:center;margin-bottom:10px"><div class="hl-chart sm" id="${cid}"></div>
-          <table class="hl-table"><tr><th>Zone</th><th>Heart rate</th><th>Time</th><th>Share</th></tr>${sums.map((v, i) => `<tr><td><span class="hl-code" style="color:${ZCOL[i]};border-color:${ZCOL[i]}">Z${i + 1}</span> <span class="hl-note">${ZNAME[i]}</span></td><td>${rng[i]} bpm</td><td>${F.hm(v / 60)}</td><td>${Math.round((v / tot) * 100)}%</td></tr>`).join('')}</table></div>
-          <div class="hl-note" style="text-transform:none;line-height:1.8;font-size:10px">Built from every heart-rate reading in ${withHr.length} of ${scope.length} run${scope.length === 1 ? '' : 's'}${withHr.length < scope.length ? ' (the others have no heart-rate data)' : ''}. Zones are 60, 70, 80 and 90% of a max heart rate of <b>${mi.bpm} bpm</b> (${mi.src.toLowerCase()}).${mi.src === 'SET BY YOU' ? '' : ' Use MAX HR to set your real max for more accurate zones.'}</div>`;
-        window.ethosChart(cid).setOption({ tooltip: { trigger: 'item', formatter: (p) => `${p.name} · ${rng[p.dataIndex]} bpm<br>${F.hm(p.value / 60)} (${p.percent}%)` }, legend: { show: false },
-          series: [Object.assign(window.bkPie({ radius: ['55%', '85%'] }), { data: sums.map((v, i) => ({ name: 'Zone ' + (i + 1), value: v, itemStyle: { color: ZCOL[i] } })), label: { show: true, formatter: '{b}', color: 'rgba(240,240,240,.65)', fontSize: 9 } })] }, true);
-      };
-
-      /** MAX HR box: type your max heart rate, estimate it from age, or leave blank to use the highest seen in your runs. */
-      const zoneSettings = () => {
-        const seen = seenMax();
-        G.modal('MAX HEART RATE', `<div class="hl-note" style="text-transform:none;line-height:1.7;margin-bottom:12px">Your zones are measured against one number: your maximum heart rate. Leave it blank and Grid uses the highest heart rate recorded in any of your runs${seen ? ' (' + seen + ' bpm right now)' : ''}. If you know your real max, type it for more accurate zones.</div>
-          ${G.field('Max heart rate (bpm)', G.input('maxHr', set.maxHr || '', `type="number" min="100" max="230" inputmode="numeric" placeholder="${seen ? 'blank = ' + seen + ' (automatic)' : 'e.g. 190'}"`))}
-          ${G.field('Or estimate it from your age', G.input('age', '', 'type="number" min="10" max="100" inputmode="numeric" placeholder="e.g. 21"'))}
-          <div class="hl-note" id="ageOut" style="text-transform:none;margin-bottom:6px"></div>
-          <div class="modal-actions"><button class="btn-cancel" data-cancel>CANCEL</button><button class="btn-save" data-save>SAVE</button></div>`, (m, close) => {
-          const maxIn = m.querySelector('[name=maxHr]'), ageIn = m.querySelector('[name=age]');
-          ageIn.oninput = () => { const a = +ageIn.value; if (a >= 10 && a <= 100) { const v = Math.round(208 - 0.7 * a); maxIn.value = v; m.querySelector('#ageOut').textContent = `208 − 0.7 × ${a} = ${v} bpm (a common estimate; a real hard effort is more accurate)`; } else m.querySelector('#ageOut').textContent = ''; };
-          m.querySelector('[data-save]').onclick = async () => {
-            const raw = maxIn.value.trim(), v = raw === '' ? null : Math.round(+raw);
-            if (v != null && !(v >= 100 && v <= 230)) return G.toast('MAX HEART RATE MUST BE BETWEEN 100 AND 230');
-            try {
-              if (G.isDemo()) set = demoSet = { maxHr: v };
-              else { set = await gridFetch('/api/runs/settings', { method: 'PUT', body: JSON.stringify({ maxHr: v }) }); G.cacheSet('runset', {}, set); }
-            } catch (e) { return G.toast((e.message || 'SAVE FAILED').toUpperCase()); }
-            close(); G.toast(v ? `ZONES NOW USE A MAX OF ${v} BPM` : 'ZONES NOW USE THE HIGHEST HEART RATE IN YOUR RUNS'); draw();
-          };
-        }, 440);
+        const tp = RP().thresholdPace(all);
+        if (!tp) { box.innerHTML = G.empty('NEEDS A RUN OF 3 KM OR MORE<br><span style="text-transform:none">Pace zones are measured against the pace you could hold for about an hour, estimated from your best efforts.</span>'); return; }
+        const rng = RP().paceZoneBounds(tp), secs = RP().paceZones(inP, tp), tot = S.sum(secs) || 1, cid = G.uid();
+        box.innerHTML = `<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div class="hl-chart sm" id="${cid}" style="flex:1 1 170px;min-width:170px;height:190px"></div>
+          <table class="hl-table" style="flex:1 1 230px"><tr><th>Zone</th><th>Pace /km</th><th>Share</th></tr>${secs.map((v, i) => `<tr><td style="white-space:nowrap"><span class="hl-code" style="color:${ZCOL[i]};border-color:${ZCOL[i]}">Z${i + 1}</span> <span class="hl-note">${ZNAME[i]}</span></td><td>${zoneRange(rng[i])}</td><td>${Math.round((v / tot) * 100)}%</td></tr>`).join('')}</table></div>
+          <div class="hl-note" style="text-transform:none;line-height:1.8;font-size:10px;margin-top:10px">Threshold pace <b>${mmss(tp)} /km</b>: about what you could hold for an hour, from your best efforts. Time counted from km splits.</div>`;
+        window.ethosChart(cid).setOption({ tooltip: { trigger: 'item', formatter: (p) => `${ZNAME[p.dataIndex]} · ${zoneRange(rng[p.dataIndex])} /km<br>${F.hm(p.value / 60)} (${p.percent}%)` }, legend: { show: false },
+          series: [Object.assign(window.bkPie({ radius: ['55%', '85%'] }), { data: secs.map((v, i) => ({ name: 'Z' + (i + 1), value: v, itemStyle: { color: ZCOL[i] } })), label: { show: true, formatter: '{b}', color: 'rgba(240,240,240,.65)', fontSize: 9 } })] }, true);
       };
 
       const charts = (inP, yr, ids) => {
@@ -231,12 +198,7 @@
         G.bars(ids.dow, { x: DOW, y: DOW.map((_, i) => inP.filter(r => dowIdx(r.date) === i).length), unit: 'runs', color: G.colors.blue });
         const tod = [['EARLY <7', 0, 7], ['7-10', 7, 10], ['10-16', 10, 16], ['16-20', 16, 20], ['EVE 20+', 20, 24]];
         G.bars(ids.tod, { x: tod.map(t => t[0]), y: tod.map(([, a, b]) => inP.filter(r => { const h = new Date(r.startTime).getHours(); return h >= a && h < b; }).length), unit: 'runs', color: G.colors.purple });
-        drawZones(inP);
-        const sc = window.ethosChart(ids.sc), withHr = inP.filter(r => r.avgHr);
-        sc.setOption({ grid: { left: 46, right: 14, top: 14, bottom: 30 }, tooltip: { formatter: (p) => `${p.data[3]}<br>${F.pace(p.data[0] * 60)} · ${p.data[1]} bpm` },
-          visualMap: { show: false, dimension: 2, min: 0, max: 11, inRange: { color: ['#3b6839', '#a5f79e'] } },
-          xAxis: { type: 'value', scale: true, name: 'min/km', nameLocation: 'middle', nameGap: 20, nameTextStyle: { color: 'rgba(240,240,240,.38)', fontSize: 9 }, inverse: true }, yAxis: { type: 'value', scale: true, name: 'bpm', nameTextStyle: { color: 'rgba(240,240,240,.38)', fontSize: 9 } },
-          series: [{ type: 'scatter', symbolSize: 8, data: withHr.map(r => [+(pace(r) / 60).toFixed(2), r.avgHr, +r.date.slice(5, 7) - 1, r.date]) }] }, true);
+        drawPaceZones(inP);
       };
 
       const pbs = () => {
@@ -282,7 +244,7 @@
         const ids = {}; ['pace', 'hr', 'ele', 'cad'].forEach(k => { ids[k] = G.uid(); });
         const sp = r.splits || [], secs = sp.map(s => s.sec), fast = secs.length ? Math.min(...secs) : null, slow = secs.length ? Math.max(...secs) : null;
         const half = Math.floor(sp.length / 2), neg = sp.length >= 4 ? S.sum(secs.slice(half)) < S.sum(secs.slice(0, half)) : null;
-        const mi = maxInfo(), z = r.hrZones ? zonesOf(r, mi.bpm) : null, zt = z ? S.sum([1, 2, 3, 4, 5].map(i => z['z' + i] || 0)) : 0, zr = zoneRanges(mi.bpm);
+        const tp = RP().thresholdPace(all), pz = tp ? RP().paceZones([r], tp) : null, pzt = pz ? S.sum(pz) : 0, pzr = tp ? RP().paceZoneBounds(tp) : null;
         root.innerHTML = `<div style="margin-bottom:14px;display:flex;gap:8px;align-items:center"><button class="hl-btn" id="back">← BACK TO RUNS</button><span class="hl-note">${r.date} · ${esc(r.name || 'Run')}${r.gear ? ' · ' + esc(r.gear) : ''} · ${(r.sourceFormat || '').toUpperCase()}</span><span style="flex:1"></span><button class="hl-btn" id="editRun">EDIT</button><button class="hl-btn" id="del" style="color:var(--red);border-color:rgba(239,68,68,.4)">DELETE</button></div>
           <div class="hl-grid hl-g4" id="dt1"></div><div class="hl-grid hl-g4" id="dt2"></div>
           <div class="hl-grid hl-g21">
@@ -293,9 +255,9 @@
           ${r.streams ? `<div class="hl-grid hl-g2">${G.card('PACE · MIN/KM', `<div class="hl-chart sm" id="${ids.pace}"></div>`)}${G.card('HEART RATE · BPM', `<div class="hl-chart sm" id="${ids.hr}"></div>`)}
             ${G.card('ELEVATION · M', `<div class="hl-chart sm" id="${ids.ele}"></div>`)}${G.card('CADENCE · SPM', `<div class="hl-chart sm" id="${ids.cad}"></div>`)}</div>` : ''}
           <div class="hl-grid hl-g2">
-            ${G.card('HEART-RATE ZONES', zt ? `<div style="display:flex;height:22px;border-radius:4px;overflow:hidden;margin-bottom:10px">${[1, 2, 3, 4, 5].map(i => `<div title="Z${i}" style="width:${((z['z' + i] || 0) / zt) * 100}%;background:${ZCOL[i - 1]}"></div>`).join('')}</div>
-              <table class="hl-table">${[1, 2, 3, 4, 5].map(i => `<tr><td><span class="hl-code" style="color:${ZCOL[i - 1]};border-color:${ZCOL[i - 1]}">Z${i}</span> <span class="hl-note">${ZNAME[i - 1]}</span></td><td>${zr[i - 1]} bpm</td><td>${F.hm((z['z' + i] || 0) / 60)}</td><td>${Math.round(((z['z' + i] || 0) / zt) * 100)}%</td></tr>`).join('')}</table>
-              <div class="hl-note" style="text-transform:none;line-height:1.8;font-size:10px;margin-top:8px">Measured against a max heart rate of <b>${mi.bpm} bpm</b> (${mi.src.toLowerCase()}).</div>` : G.empty('NO HEART-RATE DATA<br><span style="text-transform:none">This file has no heart-rate readings.</span>'), '<button class="hl-btn" data-zset>MAX HR</button>')}
+            ${G.card('PACE ZONES', pzt ? `<div style="display:flex;height:22px;border-radius:4px;overflow:hidden;margin-bottom:10px">${pz.map((v, i) => `<div title="Z${i + 1}" style="width:${(v / pzt) * 100}%;background:${ZCOL[i]}"></div>`).join('')}</div>
+              <table class="hl-table">${pz.map((v, i) => `<tr><td style="white-space:nowrap"><span class="hl-code" style="color:${ZCOL[i]};border-color:${ZCOL[i]}">Z${i + 1}</span> <span class="hl-note">${ZNAME[i]}</span></td><td>${zoneRange(pzr[i])}</td><td>${F.hm(v / 60)}</td><td>${Math.round((v / pzt) * 100)}%</td></tr>`).join('')}</table>
+              <div class="hl-note" style="text-transform:none;line-height:1.8;font-size:10px;margin-top:8px">Against a threshold pace of <b>${mmss(tp)} /km</b>, estimated from your best efforts.</div>` : G.empty('NO PACE ZONES<br><span style="text-transform:none">Needs a run of 3 km or more somewhere in your history to set a threshold pace.</span>'))}
             ${G.card('BEST EFFORTS IN THIS RUN', r.bestEfforts && Object.keys(r.bestEfforts).length ? `<table class="hl-table">${BEST.filter(([k]) => r.bestEfforts[k]).map(([k, l]) => `<tr><td>${l}</td><td>${tFmt(r.bestEfforts[k])}</td><td>${F.pace(r.bestEfforts[k] / (+k / 1000))}</td></tr>`).join('')}</table>` : G.empty('NO BEST EFFORTS'))}
           </div>
           <div class="fin-group-label">COMPARE</div>
@@ -311,7 +273,6 @@
           echarts.connect(cs);
         }
         root.querySelector('#back').onclick = () => { st.detail = null; draw(); };
-        root.querySelectorAll('[data-zset]').forEach(b => b.onclick = zoneSettings);
         root.querySelector('#editRun').onclick = () => G.modal('EDIT RUN', `${G.field('Name', G.input('name', r.name || '', 'maxlength="200" placeholder="e.g. Sunday long run"'))}${G.field('Gear (shoes)', G.input('gear', r.gear || '', 'maxlength="120" list="gearList" placeholder="e.g. Pegasus 40"'))}<datalist id="gearList">${[...new Set(all.map(x => x.gear).filter(Boolean))].map(g => `<option value="${esc(g)}">`).join('')}</datalist>
           <div class="hl-note" style="text-transform:none;line-height:1.7">Distance, time and heart rate come from the file and can't be edited.</div><div class="modal-actions"><button class="btn-cancel" data-cancel>CANCEL</button><button class="btn-save" data-save>SAVE</button></div>`, (m, close) => {
           m.querySelector('[data-save]').onclick = async () => {
@@ -375,11 +336,6 @@
           drop.ondrop = (e) => { e.preventDefault(); drop.style.borderColor = ''; drop.style.background = ''; doImport(e.dataTransfer.files); };
         }
         if (up) up.onclick = () => pick && pick.click();
-        root.querySelectorAll('[data-zscope]').forEach(b => b.onclick = () => {
-          st.zoneAll = b.dataset.zscope === 'all';
-          root.querySelectorAll('[data-zscope]').forEach(x => x.classList.toggle('on', x === b)); drawZones(curInP);
-        });
-        root.querySelectorAll('[data-zset]').forEach(b => b.onclick = zoneSettings);
         root.querySelectorAll('[data-added]').forEach(a => a.onclick = () => { st.detail = a.dataset.added; draw(); });
         root.querySelectorAll('[data-mode],[data-year],[data-month]').forEach(b => b.onclick = () => {
           if (b.dataset.mode) st.mode = b.dataset.mode; if (b.dataset.year) st.year = +b.dataset.year; if (b.dataset.month != null && b.dataset.month !== '') st.month = +b.dataset.month; draw();
