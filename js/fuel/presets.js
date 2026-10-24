@@ -39,7 +39,40 @@
   /** Default meal slot by hour when the user doesn't say. */
   function slotByHour(h) { return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 21 ? 'dinner' : 'snack'; }
 
-  const api = { parseQuickLog, suggest, scale, slotByHour };
+  /** Several quick-log entries in one line: "B1, 2x L1 dinner, S2"  ->  ["B1", "2x L1 dinner", "S2"]. */
+  function splitQuickLog(text) { return String(text || '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean); }
+
+  /** A short code for a meal typed without one: initials of its words ("Chicken Rice Bowl" -> CRB), or the first
+      letters of a single word, with a number added when taken. `taken` is a Set of upper-case codes. */
+  function autoCode(name, taken) {
+    const words = String(name || '').toUpperCase().replace(/['’]/g, '').replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    const base = (words.length > 1 ? words.map(w => w[0]).join('') : (words[0] || 'MEAL').slice(0, 4)).slice(0, 10);
+    let code = base, n = 2;
+    while (taken && taken.has(code)) code = base + n++;
+    return code;
+  }
+
+  const MEAL_WORDS = { b: 'breakfast', breakfast: 'breakfast', bfast: 'breakfast', l: 'lunch', lunch: 'lunch', d: 'dinner', dinner: 'dinner', s: 'snack', snack: 'snack', snacks: 'snack' };
+  /** Rows pasted from a spreadsheet (tab separated) or typed as comma separated lines. Columns: code, name, calories,
+      protein, carbs, fat, meal. The code may be left out (a line whose second cell is a number starts with the name).
+      A header line is skipped. Returns [{ code, name, calories, protein, carbs, fat, slot }] as strings, nothing checked yet. */
+  function parseMealRows(text) {
+    const isNum = (v) => /^\d+(\.\d+)?$/.test(v);
+    const clean = (v) => String(v == null ? '' : v).trim().replace(/\s*(kcal|cal|g)$/i, '');
+    const rows = [];
+    for (const line of String(text || '').split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const cells = (line.includes('\t') ? line.split('\t') : line.split(',')).map(c => c.trim());
+      if (cells.length >= 2 && !/\d/.test(line) && /name|meal|code|calor|kcal|protein/i.test(line)) continue;        // header
+      const nameOnly = cells.length < 2 || cells.slice(1).every(c => c === '');
+      const hasCode = !nameOnly && /^[A-Za-z0-9_]{1,12}$/.test(cells[0]) && !isNum(clean(cells[1]));                // a code is one short word, followed by the name
+      const [code, name, cal, pr, cb, ft, slot] = hasCode ? cells : ['', ...cells];
+      rows.push({ code: hasCode ? String(code).toUpperCase() : '', name: name || '', calories: clean(cal), protein: clean(pr), carbs: clean(cb), fat: clean(ft), slot: MEAL_WORDS[String(slot || '').toLowerCase()] || '' });
+    }
+    return rows;
+  }
+
+  const api = { parseQuickLog, suggest, scale, slotByHour, splitQuickLog, autoCode, parseMealRows };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (root.Grid = root.Grid || {}).presets = api;
 })(typeof window !== 'undefined' ? window : globalThis);

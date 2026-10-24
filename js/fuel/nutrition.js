@@ -75,7 +75,7 @@
     async savePreset(p, id) {
       if (G.isDemo()) {
         if (store.presets.some(x => x.code === p.code && x.id !== id)) throw new Error(`Preset ${p.code} already exists`);
-        if (id) Object.assign(store.presets.find(x => x.id === id), p); else store.presets.push({ id: 'p' + Date.now(), useCount: 0, favorite: false, ...p }); return;
+        if (id) Object.assign(store.presets.find(x => x.id === id), p); else store.presets.push({ id: 'p' + Date.now() + Math.random().toString(36).slice(2, 5), useCount: 0, favorite: false, ...p }); return;
       }
       const saved = await gridFetch(id ? '/api/nutrition/presets/' + id : '/api/nutrition/presets', { method: id ? 'PUT' : 'POST', body: JSON.stringify(p) });
       store.presets = id ? store.presets.map(x => (x.id === id ? saved : x)) : [...store.presets, saved]; store.persist();
@@ -138,6 +138,96 @@
         catch (e) { err.textContent = e.message || 'Could not save'; }
       };
     });
+  }
+
+  /** ADD MANY: several meals in one table. Each row becomes a preset, and (optionally) is logged to the diary on `date`.
+      Rows can be typed, or pasted straight from a spreadsheet / notes (code, name, calories, protein, carbs, fat, meal). */
+  function mealTable(date, done) {
+    const START_ROWS = 5, MAX_ROWS = 40, cols = ['code', 'name', 'calories', 'protein', 'carbs', 'fat'];
+    const rowHtml = (r = {}) => `<tr data-row>
+      <td style="width:78px"><input class="form-input" data-f="code" maxlength="12" autocomplete="off" placeholder="auto" value="${esc(r.code || '')}" style="padding:6px 8px;font-size:11px"></td>
+      <td><input class="form-input" data-f="name" maxlength="80" autocomplete="off" placeholder="meal name" value="${esc(r.name || '')}" style="padding:6px 8px;font-size:11px;min-width:150px"></td>
+      ${cols.slice(2).map(c => `<td style="width:64px"><input class="form-input" data-f="${c}" inputmode="decimal" autocomplete="off" placeholder="${c === 'calories' ? 'kcal' : c[0].toUpperCase()}" value="${esc(r[c] || '')}" style="padding:6px 8px;font-size:11px"></td>`).join('')}
+      <td style="width:112px"><select class="form-select" data-f="slot" style="padding:6px 6px;font-size:11px">${[['', 'auto'], ...SLOTS.map(x => [x, x])].map(([k, l]) => `<option value="${k}" ${k === (r.slot || '') ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td style="width:22px"><span class="hl-x" data-rm title="Remove row">✕</span></td></tr>`;
+    modal('ADD MANY MEALS', `
+      <div class="hl-note" style="text-transform:none;line-height:1.7;margin-bottom:10px">One meal per row. Leave CODE empty and one is made from the name. You can also paste rows copied from a spreadsheet or notes (code, name, calories, protein, carbs, fat, meal).</div>
+      <div style="overflow-x:auto;margin-bottom:8px"><table class="hl-table" id="mtBody"><tr><th>Code</th><th>Meal</th><th>Kcal</th><th>Prot g</th><th>Carbs g</th><th>Fat g</th><th>Meal of day</th><th></th></tr>${Array.from({ length: START_ROWS }, () => rowHtml()).join('')}</table></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><button class="hl-btn" id="mtAdd">+ ADD ROW</button><span class="hl-note" id="mtCount"></span></div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:11px;margin-bottom:10px"><input type="checkbox" id="mtLog" checked> ALSO LOG EACH MEAL TO THE DIARY (${esc(date)})</label>
+      <div id="err" style="color:var(--red);font-size:11px;min-height:16px;margin-bottom:8px;line-height:1.6"></div>
+      <div class="modal-actions"><button class="btn-cancel" data-cancel>CANCEL</button><button class="btn-save" data-save>SAVE ALL</button></div>`, (m, close) => {
+      const body = m.querySelector('#mtBody'), err = m.querySelector('#err');
+      const rows = () => [...body.querySelectorAll('[data-row]')];
+      const read = (tr) => Object.fromEntries([...tr.querySelectorAll('[data-f]')].map(e => [e.dataset.f, e.value.trim()]));
+      const used = (v) => cols.some(c => v[c]);                                              // a row counts once anything is typed in it
+      const count = () => { const n = rows().filter(tr => used(read(tr))).length; m.querySelector('#mtCount').textContent = n ? `${n} MEAL${n > 1 ? 'S' : ''} READY` : ''; m.querySelector('[data-save]').textContent = n > 1 ? `SAVE ALL ${n}` : 'SAVE'; };
+      const addRow = (r) => { if (rows().length >= MAX_ROWS) return null; body.insertAdjacentHTML('beforeend', rowHtml(r)); return rows().at(-1); };
+      m.querySelector('#mtAdd').onclick = () => { const tr = addRow(); if (tr) tr.querySelector('[data-f=name]').focus(); else err.textContent = `At most ${MAX_ROWS} rows at a time`; };
+      body.addEventListener('input', count);
+      body.addEventListener('click', (e) => { if (e.target.dataset.rm === undefined) return; const tr = e.target.closest('tr'); if (rows().length > 1) tr.remove(); else tr.querySelectorAll('[data-f]').forEach(i => { i.value = ''; }); count(); });
+      // Enter on the last cell of the last row starts a new row, like a spreadsheet
+      body.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.dataset.f == null) return; e.preventDefault(); const tr = e.target.closest('tr'), last = rows().at(-1) === tr;
+        const next = last ? addRow() : tr.nextElementSibling; if (next) next.querySelector(`[data-f=${e.target.dataset.f}]`).focus(); });
+      // Pasting several lines (or tab-separated cells) fills the table instead of one cell
+      body.addEventListener('paste', (e) => {
+        const text = (e.clipboardData || window.clipboardData).getData('text');
+        if (!/[\n\t]/.test(text.trim())) return;
+        const parsed = P().parseMealRows(text); if (!parsed.length) return;
+        e.preventDefault();
+        let at = rows().indexOf(e.target.closest('tr')); if (at < 0) at = 0;
+        parsed.forEach((r, i) => { const tr = rows()[at + i] || addRow(); if (tr) Object.entries(r).forEach(([k, v]) => { tr.querySelector(`[data-f=${k}]`).value = v; }); });
+        count(); err.textContent = '';
+      });
+
+      m.querySelector('[data-save]').onclick = async () => {
+        err.textContent = '';
+        const trs = rows().filter(tr => used(read(tr)));
+        if (!trs.length) return (err.textContent = 'Type at least one meal');
+        const taken = new Set(store.presets.map(x => x.code)), seen = new Set(), items = [], problems = [];
+        trs.forEach((tr) => {                                                                // check every row first; save nothing until all are fine
+          const v = read(tr), n = rows().indexOf(tr) + 1, bad = [];
+          const pr = v.protein === '' ? 0 : numOr(v.protein), cb = v.carbs === '' ? 0 : numOr(v.carbs), ft = v.fat === '' ? 0 : numOr(v.fat);
+          let kcal = numOr(v.calories); if (isNaN(kcal) && v.calories === '' && (pr || cb || ft)) kcal = Math.round(4 * pr + 4 * cb + 9 * ft);       // blank kcal: work it out from the macros
+          if (!v.name) bad.push('needs a name');
+          if (!(kcal >= 0 && kcal <= 10000)) bad.push('calories must be 0 to 10,000');
+          if (![pr, cb, ft].every(x => x >= 0 && x <= 5000)) bad.push('macros must be 0 to 5,000 g');
+          let code = v.code.toUpperCase();
+          if (code) { if (!/^[A-Z0-9_]{1,12}$/.test(code)) bad.push('code: 1-12 letters, digits or _'); else if (taken.has(code)) bad.push(`code ${code} is already a preset`); else if (seen.has(code)) bad.push(`code ${code} is used twice here`); }
+          else if (v.name) code = P().autoCode(v.name, new Set([...taken, ...seen]));
+          if (code) seen.add(code);
+          tr.style.outline = bad.length ? '1px solid var(--red)' : ''; if (bad.length) problems.push(`Row ${n}: ${bad.join(', ')}`);
+          items.push({ tr, code, name: v.name, calories: Math.round(kcal), protein: pr, carbs: cb, fat: ft, slot: v.slot || null });
+        });
+        if (problems.length) return (err.innerHTML = problems.slice(0, 6).map(esc).join('<br>') + (problems.length > 6 ? `<br>and ${problems.length - 6} more` : ''));
+
+        const withLog = m.querySelector('#mtLog').checked, logged = [], notLogged = [];
+        m.querySelector('[data-save]').disabled = true; m.querySelector('[data-save]').textContent = 'SAVING…';
+        for (const it of items) {
+          try { await store.savePreset({ code: it.code, name: it.name, serving: '1 serving', calories: it.calories, protein: it.protein, carbs: it.carbs, fat: it.fat, defaultSlot: it.slot }); it.saved = true; }
+          catch (e) { it.err = e.message || 'could not save'; it.tr.style.outline = '1px solid var(--red)'; continue; }
+          if (!withLog) continue;
+          try {
+            const preset = store.presets.find(x => x.code === it.code);
+            logged.push(await store.logPreset({ code: it.code, qty: 1, slot: it.slot || null }, preset, date, it.slot || P().slotByHour(new Date().getHours())));
+          } catch (e) { notLogged.push(it.name); }
+        }
+        const saved = items.filter(it => it.saved), failed = items.filter(it => !it.saved);
+        saved.forEach(it => it.tr.remove());                                                   // rows that went through leave the table; the rest stay to fix
+        if (!rows().length) addRow();
+        done();
+        if (!failed.length && !notLogged.length) {
+          close();
+          G.toast(`${saved.length} MEAL${saved.length > 1 ? 'S' : ''} SAVED AS PRESETS` + (withLog ? ` AND LOGGED · ${F.num(S.sum(logged.map(e => e.calories)))} KCAL` : ''),
+            logged.length ? async () => { for (const e of logged) { try { await store.delFood(e.id); } catch (_) {} } done(); } : null);
+          return;
+        }
+        m.querySelector('[data-save]').disabled = false; count();
+        err.innerHTML = [saved.length ? `${saved.length} saved${withLog ? ' (' + logged.length + ' logged)' : ''}.` : '', notLogged.length ? `Saved but not logged: ${esc(notLogged.join(', '))}.` : '',
+          ...failed.slice(0, 5).map(it => `Not saved, ${esc(it.name)}: ${esc(it.err)}`)].filter(Boolean).join('<br>');
+      };
+      count(); m.querySelector('[data-f=name]').focus();
+    }, 820);
   }
 
   function foodForm(date, done) {
@@ -266,7 +356,7 @@
 
           <!-- Quick log & burned calories -->
           ${G.card('QUICK LOG & BURN', `
-            <div class="hl-quick"><input id="ql" autocomplete="off" spellcheck="false" placeholder="type a preset code…  S1   ·   2x S1   ·   S1 dinner"><button class="hl-btn pri" id="qlGo">LOG</button></div>
+            <div class="hl-quick"><input id="ql" autocomplete="off" spellcheck="false" placeholder="type a preset code…  S1   ·   2x S1   ·   S1 dinner   ·   B1, L1, S2"><button class="hl-btn pri" id="qlGo">LOG</button></div>
             <div id="qlSug"></div><div id="qlMsg" class="hl-note" style="margin-top:6px"></div>
             <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding:10px 14px;background:var(--carbon-1);border:1px solid var(--carbon-4);border-radius:6px;flex-wrap:wrap;gap:10px">
               <div style="display:flex;align-items:center;gap:10px">
@@ -353,7 +443,7 @@
                 <div></div>
               </div>`, '<button class="hl-btn" id="copyDay" title="Copy yesterday\'s entries onto this day">COPY PREVIOUS DAY</button> <button class="hl-btn" id="expFood">EXPORT CSV</button>')}
             ${G.card('MEAL PRESETS', `${store.presets.length ? '' : `<div class="hl-empty" style="padding:18px 8px">NO PRESETS YET<br>A preset is a saved meal: type its code (like S1) to log it in one go.<br><br><button class="hl-btn pri" id="starter">ADD 10 STARTER PRESETS</button></div>`}<table class="hl-table">${store.presets.slice().sort((a, b) => (b.favorite - a.favorite) || (b.useCount - a.useCount) || a.code.localeCompare(b.code)).map(p => `<tr><td><span class="hl-x" data-fav="${p.id}" style="color:${p.favorite ? 'var(--sig-900)' : 'inherit'}">${p.favorite ? '★' : '☆'}</span></td><td data-log="${p.code}" style="cursor:pointer"><span class="hl-code">${esc(p.code)}</span> ${esc(p.name)}</td><td>${p.calories}</td>
-              <td style="white-space:nowrap"><span class="hl-x" data-edit="${p.id}" title="Edit">✎</span> <span class="hl-x" data-dup="${p.id}" title="Duplicate">⧉</span> <span class="hl-x" data-delp="${p.id}" title="Delete">✕</span></td></tr>`).join('')}</table>`, '<button class="hl-btn pri" id="newPreset">+ NEW PRESET</button>')}
+              <td style="white-space:nowrap"><span class="hl-x" data-edit="${p.id}" title="Edit">✎</span> <span class="hl-x" data-dup="${p.id}" title="Duplicate">⧉</span> <span class="hl-x" data-delp="${p.id}" title="Delete">✕</span></td></tr>`).join('')}</table>`, '<span style="display:flex;gap:8px"><button class="hl-btn" id="manyPreset">+ ADD MANY</button><button class="hl-btn pri" id="newPreset">+ NEW PRESET</button></span>')}
           </div>
           <div class="fin-group-label">TRENDS & PLAN</div>
           ${G.card('TRENDS', `
@@ -451,9 +541,22 @@
       };
 
       const msg = (t, action) => { const el = root.querySelector('#qlMsg'); if (!el) return; el.innerHTML = esc(t) + (action ? ` <button class="hl-btn pri" id="qlAct">${action}</button>` : ''); };
+      /** "B1, 2x L1, S2": log each one. Codes that cannot be read or do not exist are named and skipped. */
+      const doLogMany = async (parts) => {
+        const logged = [], skipped = [];
+        for (const part of parts) {
+          const cmd = P().parseQuickLog(part), preset = cmd && store.presets.find(p => p.code === cmd.code);
+          if (!preset) { skipped.push(cmd ? cmd.code : part.toUpperCase().slice(0, 12)); continue; }
+          try { logged.push(await store.logPreset(cmd, preset, st.date, cmd.slot || preset.defaultSlot || P().slotByHour(new Date().getHours()))); } catch (e) { skipped.push(preset.code); }
+        }
+        if (!logged.length) return msg(`NOTHING LOGGED. NO PRESET FOR: ${skipped.join(', ')}`);
+        await draw();
+        G.toast(`LOGGED ${logged.length} MEALS · ${F.num(S.sum(logged.map(e => e.calories)))} KCAL` + (skipped.length ? ` · SKIPPED ${skipped.join(', ')}` : ''), async () => { for (const e of logged) { try { await store.delFood(e.id); } catch (_) {} } draw(); });
+      };
       const doLog = async (text) => {
+        const many = P().splitQuickLog(text); if (many.length > 1) return doLogMany(many);
         const cmd = P().parseQuickLog(text);
-        if (!cmd) return msg('COULD NOT READ THAT. TRY: S1 · 2x S1 · S1 dinner');
+        if (!cmd) return msg('COULD NOT READ THAT. TRY: S1 · 2x S1 · S1 dinner · B1, L1, S2');
         const preset = store.presets.find(p => p.code === cmd.code);
         if (!preset) { msg(`NO PRESET '${cmd.code}'.`, 'CREATE IT'); root.querySelector('#qlAct').onclick = () => presetForm(null, { code: cmd.code }, draw); return; }
         const slot = cmd.slot || preset.defaultSlot || P().slotByHour(new Date().getHours());
@@ -526,6 +629,7 @@
         root.querySelectorAll('[data-log]').forEach(td => td.onclick = () => doLog(td.dataset.log));
         root.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { st.range = +b.dataset.r; draw(); });
         root.querySelector('#newPreset').onclick = () => presetForm(null, null, draw);
+        root.querySelector('#manyPreset').onclick = () => mealTable(st.date, draw);
         const pb2 = root.querySelector('#planBtn2'); if (pb2) pb2.onclick = () => planForm(draw);
         const starter = root.querySelector('#starter');
         if (starter) starter.onclick = async () => { starter.disabled = true; starter.textContent = 'ADDING…'; try { for (const [code, name, kcal, p, c, f, slot] of STARTERS) await store.savePreset({ code, name, serving: '1 serving', calories: kcal, protein: p, carbs: c, fat: f, defaultSlot: slot }); G.toast('10 STARTER PRESETS ADDED. EDIT THEM TO MATCH YOUR MEALS'); } catch (e) { G.toast((e.message || 'COULD NOT ADD PRESETS').toUpperCase()); } draw(); };
