@@ -29,6 +29,29 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ─── Settings ─────────────────────────────────────────────────────────────────
+// The max heart rate the zones are measured against. null = work it out from the user's own runs.
+
+const settingsSchema = z.object({ maxHr: z.number().int().min(100).max(230).nullable() });
+
+// GET /api/runs/settings  → { maxHr }
+router.get('/settings', async (req, res, next) => {
+  try {
+    const p = await db.userProfile.findUnique({ where: { userId: req.user.id }, select: { maxHr: true } });
+    res.json({ maxHr: p ? p.maxHr : null });
+  } catch (err) { next(err); }
+});
+
+// PUT /api/runs/settings  { maxHr: 100..230 | null }
+router.put('/settings', validate(settingsSchema), async (req, res, next) => {
+  try {
+    const p = await db.userProfile.upsert({
+      where: { userId: req.user.id }, create: { userId: req.user.id, maxHr: req.body.maxHr }, update: { maxHr: req.body.maxHr }, select: { maxHr: true },
+    });
+    res.json({ maxHr: p.maxHr });
+  } catch (err) { next(err); }
+});
+
 // GET /api/runs/:id — full detail including splits, route, streams
 router.get('/:id', async (req, res, next) => {
   try {
@@ -56,7 +79,8 @@ const runSchema = z.object({
   calories:     z.number().int().min(0).max(20000).nullish(),
   gear:         z.string().trim().max(120).nullish(),
   splits:       z.array(z.any()).max(500).nullish(),
-  hrZones:      z.record(z.string(), z.number()).nullish(),
+  hrZones:      z.object({ z1: z.number().optional(), z2: z.number().optional(), z3: z.number().optional(), z4: z.number().optional(), z5: z.number().optional(),
+                           hist: z.record(z.string(), z.number()).refine(h => Object.keys(h).length <= 200, 'Too many heart-rate bins').optional() }).nullish(),   // hist = seconds at each bpm
   bestEfforts:  z.record(z.string(), z.number()).nullish(),
   route:        z.array(z.array(z.number()).length(2)).max(500).nullish(),
   streams:      z.record(z.string(), z.array(z.number().nullable()).max(500)).nullish(),

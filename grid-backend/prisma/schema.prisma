@@ -70,6 +70,7 @@ model UserProfile {
   heightCm   Float?   @map("height_cm")
   weightKg   Float?   @map("weight_kg")
   bio        String?
+  maxHr      Int?     @map("max_hr") // max heart rate (bpm) the Runs heart-rate zones are measured against
   // IANA zone (e.g. "Asia/Kolkata"). Defines which midnight a loggedDate means —
   // without this, late-night logs land on the wrong day.
   timezone   String   @default("UTC")

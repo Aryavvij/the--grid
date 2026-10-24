@@ -84,3 +84,22 @@ t('9 summary with no distance rejected', !P.buildSummaryRun({ startTime: '2026-0
 const { z } = require(GRID + '/grid-backend/node_modules/zod');
 const src = require('fs').readFileSync(GRID + '/grid-backend/src/routes/runs.js', 'utf8');
 t('10 route accepts bestEfforts + 500-point caps', /bestEfforts:\s+z\.record/.test(src) && /\.max\(500\)/.test(src));
+
+// 11. heart-rate zones are rebuilt from the stored seconds-at-each-bpm, for any max heart rate
+t('11 zone bounds at max 190 (60/70/80/90%)', JSON.stringify(P.zoneBounds(190)) === '[114,133,152,171]', JSON.stringify(P.zoneBounds(190)));
+t('11 zone bounds at max 185 round up to whole beats', JSON.stringify(P.zoneBounds(185)) === '[111,130,148,167]', JSON.stringify(P.zoneBounds(185)));
+let zr = P.buildRun(gen([{ m: 2000, pace: 300 }], { hr: 150 }), { ...meta, maxHr: 190 }).run;
+t('11 run stores seconds at each heart rate', zr.hrZones.hist && Object.keys(zr.hrZones.hist).join() === '150' && near(zr.hrZones.hist['150'], zr.movingSec, 3), JSON.stringify(zr.hrZones.hist));
+t('11 same run at max 160 is zone 5', P.zonesFromHist(zr.hrZones.hist, 160).z5 === zr.hrZones.hist['150']);
+t('11 same run at max 220 is zone 2', P.zonesFromHist(zr.hrZones.hist, 220).z2 === zr.hrZones.hist['150']);
+const edge = P.zonesFromHist({ '113': 10, '114': 20, '132': 30, '133': 40, '170': 50, '171': 60 }, 190);
+t('11 boundaries: 113 z1 | 114,132 z2 | 133 z3 | 170 z4 | 171 z5', edge.z1 === 10 && edge.z2 === 20 + 30 && edge.z3 === 40 && edge.z4 === 50 && edge.z5 === 60, JSON.stringify(edge));
+const mix = []; { let tt = T0, dd = 0; const v = 1000 / 300; for (let i = 0; i <= 1200; i++) { mix.push({ t: tt, lat: 12.9 + dd / DEG, lon: 77.6, hr: i < 400 ? 120 : i < 800 ? 150 : 180 }); tt += 1000; dd += v; } }
+zr = P.buildRun(mix, { ...meta, maxHr: 190 }).run;
+t('11 mixed run: a third of the time at each of 120/150/180 bpm', Object.keys(zr.hrZones.hist).join() === '120,150,180' && Object.values(zr.hrZones.hist).every(v => near(v, 400, 3)), JSON.stringify(zr.hrZones.hist));
+const zz = P.zonesFromHist(zr.hrZones.hist, 190);
+t('11 mixed run lands in zones 2, 3 and 5 at max 190', near(zz.z2, 400, 3) && near(zz.z3, 400, 3) && near(zz.z5, 400, 3) && zz.z1 === 0 && zz.z4 === 0, JSON.stringify(zz));
+t('11 stored z1..z5 equal the histogram at the default max', JSON.stringify({ z1: zr.hrZones.z1, z2: zr.hrZones.z2, z3: zr.hrZones.z3, z4: zr.hrZones.z4, z5: zr.hrZones.z5 }) === JSON.stringify(zz));
+const glitch = P.buildRun(gen([{ m: 2000, pace: 300 }], { hr: 255 }), meta).run;
+t('11 impossible readings (255 bpm) are not counted', glitch.hrZones === null);
+t('11 histogram stays small (<80 bins) for a long varied run', Object.keys(P.buildRun(gen([{ m: 21400, pace: 330 }], { hr: 150 }), meta).run.hrZones.hist).length < 80);

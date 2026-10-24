@@ -32,7 +32,12 @@
     const secs = r.splits.map(x => x.sec), win = (n) => { if (secs.length < n) return null; let b = Infinity; for (let i = 0; i + n <= secs.length; i++) b = Math.min(b, secs.slice(i, i + n).reduce((a, c) => a + c, 0)); return Math.round(b); };
     r.bestEfforts = {}; const m = Math.min(...secs); if (isFinite(m)) { r.bestEfforts['1000'] = m; r.bestEfforts['1609'] = Math.round(m * 1.609 * 1.01); }
     [[3, '3000'], [5, '5000'], [10, '10000'], [15, '15000'], [21, '21098']].forEach(([n, k]) => { const w = win(n); if (w) r.bestEfforts[k] = w; });
-    const z = r.movingSec, f = r.avgHr / 190; r.hrZones = { z1: Math.round(z * 0.03), z2: Math.round(z * (f < 0.8 ? 0.22 : 0.12)), z3: Math.round(z * (f < 0.8 ? 0.5 : 0.38)), z4: Math.round(z * (f < 0.8 ? 0.22 : 0.37)), z5: Math.round(z * 0.05) };
+    // seconds at each heart rate, spread around each km's average (same shape a real import stores)
+    const hist = {}; r.splits.forEach(x => { for (let d = -3; d <= 3; d++) hist[x.hr + d] = (hist[x.hr + d] || 0) + x.sec * ((4 - Math.abs(d)) / 16); });
+    Object.keys(hist).forEach(k => { hist[k] = Math.round(hist[k]); });
+    const bnd = [0.6, 0.7, 0.8, 0.9].map(f => Math.ceil(f * 190 - 1e-9)), zs = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
+    Object.entries(hist).forEach(([k, sec]) => { zs['z' + (1 + bnd.filter(b => +k >= b).length)] += sec; });
+    r.hrZones = { ...zs, hist };
   });
 
   // ── calories burned: typed in by hand from the user's tracker app (about 3 days in 4); the rest fall back to the plan's TDEE ──

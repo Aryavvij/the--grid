@@ -100,16 +100,34 @@
     return out;
   }
 
-  /** Seconds in 5 HR zones (percent of max HR: <60, 60-70, 70-80, 80-90, 90+). */
-  function hrZones(pts, mov, maxHr) {
-    const z = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 }; let any = false;
+  // Heart-rate zones are a share of max heart rate: zone 1 below 60%, then 60-70, 70-80, 80-90, and 90% and above.
+  const ZONE_FRACS = [0.6, 0.7, 0.8, 0.9];
+  /** First beat of zones 2 to 5 for a max heart rate. Whole beats, so a reading lands where hr / max would put it. */
+  function zoneBounds(maxHr) { return ZONE_FRACS.map(f => Math.ceil(f * maxHr - 1e-9)); }
+
+  /** Moving seconds spent at each heart rate: { "142": 37, ... }, or null when the run has none. Keeping this (not
+      fixed zones) lets the zones be rebuilt for any max heart rate later, without the file. */
+  function hrHist(pts, mov) {
+    const h = {}; let any = false;
     for (let i = 1; i < pts.length; i++) {
-      const hr = pts[i].hr, dt = mov[i] - mov[i - 1]; if (!hr || dt <= 0) continue;
-      any = true; const p = hr / maxHr;
-      z[p < 0.6 ? 'z1' : p < 0.7 ? 'z2' : p < 0.8 ? 'z3' : p < 0.9 ? 'z4' : 'z5'] += dt;
+      const hr = Math.round(pts[i].hr), dt = mov[i] - mov[i - 1];
+      if (!(hr >= 30 && hr <= 230) || !(dt > 0)) continue;
+      h[hr] = (h[hr] || 0) + dt; any = true;
     }
-    if (!any) return null; Object.keys(z).forEach(k => { z[k] = Math.round(z[k]); }); return z;
+    if (!any) return null;
+    for (const k of Object.keys(h)) { h[k] = Math.round(h[k]); if (!h[k]) delete h[k]; }
+    return Object.keys(h).length ? h : null;
   }
+
+  /** Seconds in each of the 5 zones for a heart-rate histogram and a max heart rate. */
+  function zonesFromHist(hist, maxHr) {
+    const b = zoneBounds(maxHr), z = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
+    for (const [k, sec] of Object.entries(hist || {})) z['z' + (1 + b.filter(x => +k >= x).length)] += sec;
+    return z;
+  }
+
+  /** Seconds in the 5 zones for a run's points, or null when it has no heart rate. */
+  function hrZones(pts, mov, maxHr) { const h = hrHist(pts, mov); return h ? zonesFromHist(h, maxHr) : null; }
 
   function sampleIdx(n, max) { if (n <= max) return Array.from({ length: n }, (_, i) => i); return Array.from({ length: max }, (_, i) => Math.round((i * (n - 1)) / (max - 1))); }
 
@@ -140,13 +158,14 @@
     const d = start;
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+    const hist = hrHist(pts, mov), hz = hist ? { ...zonesFromHist(hist, meta.maxHr || 190), hist } : null;       // z1..z5 at the default max; hist lets any max be applied
     const idx = sampleIdx(pts.length, MAX_STREAM);
     const gps = idx.filter(i => pts[i].lat != null && pts[i].lon != null);
     const run = {
       date, startTime: start.toISOString(), name: meta.name || null, distanceM: Math.round(distanceM), movingSec, elapsedSec,
       avgHr: hrs.length ? Math.round(avg(hrs)) : null, maxHr: hrs.length ? Math.max(...hrs) : null,
       cadence: cadence != null ? Math.round(cadence) : null, elevGainM: elevationGain(pts), calories: meta.calories ?? null, gear: meta.gear || null,
-      splits: splits(pts, dist, mov), hrZones: hrZones(pts, mov, meta.maxHr || 190), bestEfforts: bestEfforts(dist, mov),
+      splits: splits(pts, dist, mov), hrZones: hz, bestEfforts: bestEfforts(dist, mov),
       route: gps.length > 1 ? gps.map(i => [+pts[i].lat.toFixed(5), +pts[i].lon.toFixed(5)]) : null,
       streams: { dist: idx.map(i => Math.round(dist[i])), pace: idx.map(i => smoothPace(dist, mov, i)), hr: idx.map(i => pts[i].hr || null),
         ele: idx.map(i => (pts[i].ele != null ? Math.round(pts[i].ele * 10) / 10 : null)), cad: idx.map(i => (pts[i].cad ? Math.round(pts[i].cad < 120 ? pts[i].cad * 2 : pts[i].cad) : null)) },
@@ -167,7 +186,7 @@
       splits: null, hrZones: null, bestEfforts: null, route: null, streams: null, fileHash: row.fileHash, sourceFormat: 'csv' } };
   }
 
-  const api = { buildRun, buildSummaryRun, isRunSport, haversine, track, elevationGain, splits, bestEfforts, hrZones, BEST_TARGETS };
+  const api = { buildRun, buildSummaryRun, isRunSport, haversine, track, elevationGain, splits, bestEfforts, hrZones, hrHist, zonesFromHist, zoneBounds, BEST_TARGETS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (root.Grid = root.Grid || {}).runParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);
