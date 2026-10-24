@@ -36,14 +36,14 @@ The fixes in section 4 went live on 2026-10-08. Since then: the **Deficit page w
 - Distance, moving time (pauses removed), elapsed time, pace.
 - **Kilometre splits.** Only full kilometres are listed; the last part-kilometre isn't shown as its own split.
 - **Best efforts** inside the run: 1 km, 1 mile, 3 km, 5 km, 10 km, half marathon.
-- Heart-rate zones, elevation gain, cadence, and the route. Zones are worked out from every heartbeat reading in the file, so a run needs heart-rate data (a watch or chest strap). Runs recorded on a phone with Strava alone have none.
+- Pace zones, elevation gain, cadence, and the route.
 
 **The overview**
 - Month / Year switch, with this period compared to the last one.
 - Distance by month, a calendar heatmap, this year vs last year, pace by month.
 - Weekly distance with a 4-week average, plus a warning if you ramp up too fast.
-- Run-length spread, which weekdays and times you run, a pace vs heart-rate trend.
-- **Heart-rate zones:** a pie and table built from all your runs (this month/year, or ALL RUNS): how long you spent in each of the 5 zones and the beats-per-minute range of each. Zones are 60, 70, 80 and 90% of your **max heart rate**. Press **MAX HR** to type yours (or enter your age for an estimate); left blank, Grid uses the highest heart rate in your runs.
+- Run-length spread, which weekdays and times you run.
+- **Pace zones:** a pie and table of how much of your running was in each of 6 zones: Recovery, Easy, Tempo, Threshold, VO2 max and Anaerobic (the usual 1 to 6 pace zones). Each zone is a share of your **threshold pace**, roughly the pace you could hold for an hour. Grid works that out from your best efforts (it moves as you get faster) and shows it under the chart. Open a run to see its own zones too.
 - **Shoe mileage** against a 700 km limit.
 - **Personal bests** with a timeline (click a distance to see how it improved).
 - A sortable list of all runs, and a CSV download.

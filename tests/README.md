@@ -10,7 +10,7 @@ node tests/runparser.test.js # one suite
 | Suite | What it checks |
 |---|---|
 | `fit.test.js` | built-in FIT reader: a Garmin-encoded fixture, compressed timestamps, big-endian, developer fields, invalid values, chained and truncated files, treadmill files, multisport |
-| `runparser.test.js` | run metrics from track points: pace, pauses, splits, best efforts, HR zones (per-bpm histogram, rebuilt for any max heart rate), elevation, cadence |
+| `runparser.test.js` | run metrics from track points: pace, pauses, splits, best efforts, pace zones (threshold pace, six zones, time in zone from splits), heart-rate histogram, elevation, cadence |
 | `plan.test.js`, `calc.test.js` | BMR/TDEE/plan maths with hand-calculated answers and safety floors |
 | `presets.test.js` | quick-log parser (`S1`, `2x S1`, `S1 dinner`, several at once), pasted meal rows, auto codes |
 | `gym.test.js` | e1RM, PRs, plateaus, weekly muscle sets, malformed data |

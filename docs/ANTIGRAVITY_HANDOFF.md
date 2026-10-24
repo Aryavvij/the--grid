@@ -7,7 +7,7 @@ Written 2026-10-08, from the Claude Code session that built the last two weeks o
 
 ---
 
-> **Update 2026-10-24 (built and tested, NOT deployed, not committed):** (1) **Runs heart-rate zones** now built from every run's per-bpm histogram against a max heart rate the user can set (`MAX HR` button; stored in `user_profiles.max_hr`). This needs the migration `20261024120000_profile_max_hr` applied to production **before** the code is pushed (ask the user first, then `prisma migrate deploy` with production env; never in tests). (2) **Nutrition `+ ADD MANY`** spreadsheet-style table for several meal presets at once (optionally logging each), plus several codes in the quick-log bar. Both are described in `docs/HANDOFF.md` (Runs, Nutrition). The untracked `Runs/` folder holds the user's own Strava `.fit` exports; leave it alone. **None of those 21 files contain heart-rate readings**, so the zone card shows an explanation until runs with heart rate are imported.
+> **Update 2026-10-24:** deployed that day: Nutrition `+ ADD MANY` table and multi-code quick log; Runs heart-rate zones (migration `20261024120000_profile_max_hr` applied to production). The user then **dropped heart rate**: the zones card is gone, the Fitbit-data import was cancelled, and the pace-vs-heart-rate chart was replaced by **pace zones** (six zones from a threshold pace estimated from the user's own best efforts; see `docs/HANDOFF.md`, Runs). The pace-zone change needs only a push + frontend deploy (the API list now also returns `splits`; no migration). The heart-rate histogram, `user_profiles.max_hr` and `/api/runs/settings` are dormant leftovers. The `Runs/` folder is the user's own Strava `.fit` exports (git- and deploy-ignored); leave it alone.
 
 ---
 
