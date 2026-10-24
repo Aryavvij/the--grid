@@ -36,13 +36,14 @@ The fixes in section 4 went live on 2026-10-08. Since then: the **Deficit page w
 - Distance, moving time (pauses removed), elapsed time, pace.
 - **Kilometre splits.** Only full kilometres are listed; the last part-kilometre isn't shown as its own split.
 - **Best efforts** inside the run: 1 km, 1 mile, 3 km, 5 km, 10 km, half marathon.
-- Heart-rate zones, elevation gain, cadence, and the route.
+- Heart-rate zones, elevation gain, cadence, and the route. Zones are worked out from every heartbeat reading in the file, so a run needs heart-rate data (a watch or chest strap). Runs recorded on a phone with Strava alone have none.
 
 **The overview**
 - Month / Year switch, with this period compared to the last one.
 - Distance by month, a calendar heatmap, this year vs last year, pace by month.
 - Weekly distance with a 4-week average, plus a warning if you ramp up too fast.
-- Run-length spread, which weekdays and times you run, heart-rate zones, a pace vs heart-rate trend.
+- Run-length spread, which weekdays and times you run, a pace vs heart-rate trend.
+- **Heart-rate zones:** a pie and table built from all your runs (this month/year, or ALL RUNS): how long you spent in each of the 5 zones and the beats-per-minute range of each. Zones are 60, 70, 80 and 90% of your **max heart rate**. Press **MAX HR** to type yours (or enter your age for an estimate); left blank, Grid uses the highest heart rate in your runs.
 - **Shoe mileage** against a 700 km limit.
 - **Personal bests** with a timeline (click a distance to see how it improved).
 - A sortable list of all runs, and a CSV download.
@@ -66,6 +67,12 @@ The fixes in section 4 went live on 2026-10-08. Since then: the **Deficit page w
 - Suggestions appear as you type. The confirmation has **UNDO**.
 - An unknown code offers to create that preset on the spot.
 - **ADD 10 STARTER PRESETS** gives you ten common meals to edit into your own.
+
+**Add many at once**
+- **+ ADD MANY** on the presets card opens a table: one meal per row (code, meal, kcal, protein, carbs, fat, meal of day). Type rows, or paste them from a spreadsheet or notes.
+- Leave the code empty and Grid makes one from the name. Leave kcal empty and it works it out from the macros.
+- **SAVE ALL** saves every row as a preset and, with the tick box on, logs each one to the diary day you are viewing (UNDO is on the message).
+- The Quick Log bar also takes several codes in one go: `B1, 2x L1 dinner, S2`.
 
 **Presets**
 - Create, edit, duplicate, delete, mark favourites.
