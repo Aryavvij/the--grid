@@ -6829,6 +6829,7 @@ function seedDemoData() {
   
   if (gridMode === 'demo') {
     localStorage.setItem('gridActiveMode', 'demo');
+    sessionStorage.setItem('gridMode', 'demo');   // Runs and Nutrition read this one; without it a ?mode=demo link left them calling the API
     // Always wipe and reseed demo data to ensure a rich, populated experience
     localStorage.removeItem('gymDBVersion');
     localStorage.removeItem('gymSplitData');
