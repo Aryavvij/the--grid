@@ -70,7 +70,7 @@ model UserProfile {
   heightCm   Float?   @map("height_cm")
   weightKg   Float?   @map("weight_kg")
   bio        String?
-  maxHr      Int?     @map("max_hr") // max heart rate (bpm) the Runs heart-rate zones are measured against
+  maxHr      Int?     @map("max_hr") // unused: the heart-rate zones feature was dropped; column kept (nothing reads or writes it)
   // IANA zone (e.g. "Asia/Kolkata"). Defines which midnight a loggedDate means —
   // without this, late-night logs land on the wrong day.
   timezone   String   @default("UTC")
@@ -365,6 +365,8 @@ model StudySession {
 }
 
 // ─── Health (Google Health / Fitbit Air) ──────────────────────────────────────
+// Only health_daily is live (calories_total + source feed the manual "calories burned" entry on Nutrition).
+// HealthSleep and HealthToken are unused and empty; dropping them needs a migration and the owner's OK.
 
 // One row per user per local date. All metric columns are nullable: a day can
 // be partially synced, and derived scores are filled in by GRID, not Google.
@@ -457,7 +459,7 @@ model RunActivity {
   calories     Int?
   gear         String?
   splits       Json? // [{ km, sec, hr, elevDelta }]
-  hrZones      Json?    @map("hr_zones") // { z1..z5 } seconds
+  hrZones      Json?    @map("hr_zones") // unused since the heart-rate zones were dropped; old rows may hold { z1..z5 } seconds
   bestEfforts  Json?    @map("best_efforts") // { "1000": sec, "1609": sec, "5000": sec, ... } fastest window per distance
   route        Json? // simplified polyline [[lat,lon]...]
   streams      Json? // downsampled { dist, pace, hr, ele, cad } for detail charts
@@ -552,6 +554,8 @@ model NutritionTargets {
 }
 
 // ─── Deficit tracking: weight + progress photos ───────────────────────────────
+// DORMANT: the Deficit page and these routes were removed (2026-10 / 2026-12). The tables are kept on purpose
+// because they may still hold the owner's old data. Drop them only with the owner's OK (needs a migration).
 
 model WeightLog {
   id     String @id @default(uuid())

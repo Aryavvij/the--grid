@@ -40,11 +40,10 @@ t('3 best 1K = 240 (off-boundary window)', near(run.bestEfforts['1000'], 240, 2)
 t('3 best 5K faster than slowest-possible 6:00 pace (<1800)', run.bestEfforts['5000'] < 1790, JSON.stringify(run.bestEfforts));
 t('3 km splits reflect fast km (km5 ~ 300 avg of 240/360 mix)', run.splits[3].sec < 360 && run.splits[4].sec < 360);
 
-// 4. HR zones: constant 150 bpm, max 190 -> 78.9% -> zone 3
-r = P.buildRun(gen([{ m: 2000, pace: 300 }], { hr: 150 }), { ...meta, maxHr: 190 }); run = r.run;
-t('4 all time in z3', run.hrZones.z3 > 590 && run.hrZones.z1 === 0 && run.hrZones.z5 === 0, JSON.stringify(run.hrZones));
+// 4. average and max heart rate come from the readings; no readings -> null
+r = P.buildRun(gen([{ m: 2000, pace: 300 }], { hr: 150 }), meta); run = r.run;
 t('4 avg/max HR', run.avgHr === 150 && run.maxHr === 150);
-r = P.buildRun(gen([{ m: 2000, pace: 300 }]), meta); t('4 no HR -> null zones and avg', r.run.hrZones === null && r.run.avgHr === null);
+r = P.buildRun(gen([{ m: 2000, pace: 300 }]), meta); t('4 no HR -> null avg and max', r.run.avgHr === null && r.run.maxHr === null);
 
 // 5. elevation: flat noise ignored, real climb counted
 const noise = (d) => 900 + Math.sin(d / 7) * 0.6;
@@ -85,41 +84,22 @@ const { z } = require(GRID + '/grid-backend/node_modules/zod');
 const src = require('fs').readFileSync(GRID + '/grid-backend/src/routes/runs.js', 'utf8');
 t('10 route accepts bestEfforts + 500-point caps', /bestEfforts:\s+z\.record/.test(src) && /\.max\(500\)/.test(src));
 
-// 11. heart-rate zones are rebuilt from the stored seconds-at-each-bpm, for any max heart rate
-t('11 zone bounds at max 190 (60/70/80/90%)', JSON.stringify(P.zoneBounds(190)) === '[114,133,152,171]', JSON.stringify(P.zoneBounds(190)));
-t('11 zone bounds at max 185 round up to whole beats', JSON.stringify(P.zoneBounds(185)) === '[111,130,148,167]', JSON.stringify(P.zoneBounds(185)));
-let zr = P.buildRun(gen([{ m: 2000, pace: 300 }], { hr: 150 }), { ...meta, maxHr: 190 }).run;
-t('11 run stores seconds at each heart rate', zr.hrZones.hist && Object.keys(zr.hrZones.hist).join() === '150' && near(zr.hrZones.hist['150'], zr.movingSec, 3), JSON.stringify(zr.hrZones.hist));
-t('11 same run at max 160 is zone 5', P.zonesFromHist(zr.hrZones.hist, 160).z5 === zr.hrZones.hist['150']);
-t('11 same run at max 220 is zone 2', P.zonesFromHist(zr.hrZones.hist, 220).z2 === zr.hrZones.hist['150']);
-const edge = P.zonesFromHist({ '113': 10, '114': 20, '132': 30, '133': 40, '170': 50, '171': 60 }, 190);
-t('11 boundaries: 113 z1 | 114,132 z2 | 133 z3 | 170 z4 | 171 z5', edge.z1 === 10 && edge.z2 === 20 + 30 && edge.z3 === 40 && edge.z4 === 50 && edge.z5 === 60, JSON.stringify(edge));
-const mix = []; { let tt = T0, dd = 0; const v = 1000 / 300; for (let i = 0; i <= 1200; i++) { mix.push({ t: tt, lat: 12.9 + dd / DEG, lon: 77.6, hr: i < 400 ? 120 : i < 800 ? 150 : 180 }); tt += 1000; dd += v; } }
-zr = P.buildRun(mix, { ...meta, maxHr: 190 }).run;
-t('11 mixed run: a third of the time at each of 120/150/180 bpm', Object.keys(zr.hrZones.hist).join() === '120,150,180' && Object.values(zr.hrZones.hist).every(v => near(v, 400, 3)), JSON.stringify(zr.hrZones.hist));
-const zz = P.zonesFromHist(zr.hrZones.hist, 190);
-t('11 mixed run lands in zones 2, 3 and 5 at max 190', near(zz.z2, 400, 3) && near(zz.z3, 400, 3) && near(zz.z5, 400, 3) && zz.z1 === 0 && zz.z4 === 0, JSON.stringify(zz));
-t('11 stored z1..z5 equal the histogram at the default max', JSON.stringify({ z1: zr.hrZones.z1, z2: zr.hrZones.z2, z3: zr.hrZones.z3, z4: zr.hrZones.z4, z5: zr.hrZones.z5 }) === JSON.stringify(zz));
-const glitch = P.buildRun(gen([{ m: 2000, pace: 300 }], { hr: 255 }), meta).run;
-t('11 impossible readings (255 bpm) are not counted', glitch.hrZones === null);
-t('11 histogram stays small (<80 bins) for a long varied run', Object.keys(P.buildRun(gen([{ m: 21400, pace: 330 }], { hr: 150 }), meta).run.hrZones.hist).length < 80);
-
-// 12. pace zones: six zones as shares of a threshold pace estimated from the runner's own best efforts
-t('12 threshold from a 25:00 5K is ~5:15 /km (one-hour pace)', near(P.thresholdPace([{ distanceM: 5000, movingSec: 1500, bestEfforts: { '5000': 1500 } }]), 315, 1));
-t('12 threshold from a 50:00 10K is ~5:03 /km', near(P.thresholdPace([{ distanceM: 10000, movingSec: 3000, bestEfforts: { '10000': 3000 } }]), 303, 1));
-t('12 the fastest projection wins', near(P.thresholdPace([{ distanceM: 5000, movingSec: 1800 }, { distanceM: 5000, movingSec: 1500 }, { distanceM: 8000, movingSec: 3300 }]), 315, 1));
-t('12 a whole run of 3 km+ counts when it has no best efforts (csv summary)', P.thresholdPace([{ distanceM: 6000, movingSec: 2100 }]) > 0);
-t('12 runs under 3 km give no threshold', P.thresholdPace([{ distanceM: 2900, movingSec: 900, bestEfforts: { '1000': 270 } }]) === null && P.thresholdPace([]) === null);
-t('12 a GPS glitch (a 5K in 5 minutes) is ignored', P.thresholdPace([{ distanceM: 5000, movingSec: 300, bestEfforts: { '5000': 300 } }]) === null);
+// 11. pace zones: six zones as shares of a threshold pace estimated from the runner's own best efforts
+t('11 threshold from a 25:00 5K is ~5:15 /km (one-hour pace)', near(P.thresholdPace([{ distanceM: 5000, movingSec: 1500, bestEfforts: { '5000': 1500 } }]), 315, 1));
+t('11 threshold from a 50:00 10K is ~5:03 /km', near(P.thresholdPace([{ distanceM: 10000, movingSec: 3000, bestEfforts: { '10000': 3000 } }]), 303, 1));
+t('11 the fastest projection wins', near(P.thresholdPace([{ distanceM: 5000, movingSec: 1800 }, { distanceM: 5000, movingSec: 1500 }, { distanceM: 8000, movingSec: 3300 }]), 315, 1));
+t('11 a whole run of 3 km+ counts when it has no best efforts (csv summary)', P.thresholdPace([{ distanceM: 6000, movingSec: 2100 }]) > 0);
+t('11 runs under 3 km give no threshold', P.thresholdPace([{ distanceM: 2900, movingSec: 900, bestEfforts: { '1000': 270 } }]) === null && P.thresholdPace([]) === null);
+t('11 a GPS glitch (a 5K in 5 minutes) is ignored', P.thresholdPace([{ distanceM: 5000, movingSec: 300, bestEfforts: { '5000': 300 } }]) === null);
 const tp12 = 315;
-t('12 paces fall in zones 1 to 6', [420, 380, 340, 320, 300, 270, 240].map(p => P.paceZoneIndex(p, tp12) + 1).join() === '1,2,3,4,5,6,6');
-t('12 threshold pace itself is zone 4', P.paceZoneIndex(315, tp12) === 3);
-t('12 a zone starts exactly at its share of threshold speed (78% -> zone 2)', P.paceZoneIndex(tp12 / 0.78, tp12) === 1 && P.paceZoneIndex(tp12 / 0.78 + 0.5, tp12) === 0);
+t('11 paces fall in zones 1 to 6', [420, 380, 340, 320, 300, 270, 240].map(p => P.paceZoneIndex(p, tp12) + 1).join() === '1,2,3,4,5,6,6');
+t('11 threshold pace itself is zone 4', P.paceZoneIndex(315, tp12) === 3);
+t('11 a zone starts exactly at its share of threshold speed (78% -> zone 2)', P.paceZoneIndex(tp12 / 0.78, tp12) === 1 && P.paceZoneIndex(tp12 / 0.78 + 0.5, tp12) === 0);
 const zb = P.paceZoneBounds(tp12);
-t('12 six pace ranges, open at both ends, slow to fast', zb.length === 6 && zb[0][0] === null && zb[5][1] === null && zb.every((b, i) => i === 0 || b[0] === zb[i - 1][1]) && zb.slice(1, 5).every(b => b[0] > b[1]));
+t('11 six pace ranges, open at both ends, slow to fast', zb.length === 6 && zb[0][0] === null && zb[5][1] === null && zb.every((b, i) => i === 0 || b[0] === zb[i - 1][1]) && zb.slice(1, 5).every(b => b[0] > b[1]));
 let pz = P.paceZones([{ distanceM: 2500, movingSec: 850, splits: [{ sec: 340 }, { sec: 340 }] }, { distanceM: 1200, movingSec: 420 }], tp12);
-t('12 time in zone: splits + part-km left over + a run with no splits', JSON.stringify(pz) === '[0,0,1270,0,0,0]', JSON.stringify(pz));
+t('11 time in zone: splits + part-km left over + a run with no splits', JSON.stringify(pz) === '[0,0,1270,0,0,0]', JSON.stringify(pz));
 pz = P.paceZones([{ distanceM: 3000, movingSec: 900, splits: [{ sec: 400 }, { sec: 300 }, { sec: 200 }] }], tp12);
-t('12 a run with fast and slow kilometres is split across zones', pz[1] === 400 && pz[4] === 300 && pz[5] === 200 && pz.reduce((a, c) => a + c, 0) === 900, JSON.stringify(pz));
-t('12 junk splits and tiny leftovers are ignored', P.paceZones([{ distanceM: 1050, movingSec: 330, splits: [{ sec: null }, { sec: 0 }, null] }, { distanceM: 50, movingSec: 20 }], tp12).reduce((a, c) => a + c, 0) === 330);
-t('12 splits stay in the API list', /splits:\s*true/.test(src));
+t('11 a run with fast and slow kilometres is split across zones', pz[1] === 400 && pz[4] === 300 && pz[5] === 200 && pz.reduce((a, c) => a + c, 0) === 900, JSON.stringify(pz));
+t('11 junk splits and tiny leftovers are ignored', P.paceZones([{ distanceM: 1050, movingSec: 330, splits: [{ sec: null }, { sec: 0 }, null] }, { distanceM: 50, movingSec: 20 }], tp12).reduce((a, c) => a + c, 0) === 330);
+t('11 splits stay in the API list', /splits:\s*true/.test(src));

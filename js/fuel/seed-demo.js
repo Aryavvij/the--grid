@@ -1,4 +1,4 @@
-/* Deterministic mock data for demo mode: 12 months of runs, food, weight and burn entries.
+/* Deterministic mock data for demo mode: 12 months of runs, food and burn entries.
    One persona, numbers consistent across every page. Same shape as the API responses.
    The year tells one story: a cut, a ~3-month maintenance block, then a second cut to today. */
 (function () {
@@ -7,7 +7,7 @@
   const jit = (c, spread) => c + (rng() - 0.5) * 2 * spread;
   const day = (offset) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - offset); return d; };
   // Phases by days-ago. Maintenance eats back roughly what's burned, so the deficit,
-  // food and weight charts all agree with each other across the whole year.
+  // food and burn all agree with each other across the whole year.
   const MAINT = (off) => off <= 249 && off >= 160;
 
   // ── runs: ~3.5 per week for 12 months, gradually faster ──
@@ -27,17 +27,11 @@
       elevGainM: Math.round(jit(long ? 90 : 45, 25)), calories: Math.round(km * 68), gear: off > 150 ? 'Pegasus 40' : 'Vomero 17', sourceFormat: 'fit', splits });
   }
 
-  // best efforts and HR zones derived from each demo run's splits (real imports compute these from the track)
+  // best efforts derived from each demo run's splits (real imports compute these from the track)
   runs.forEach(r => {
     const secs = r.splits.map(x => x.sec), win = (n) => { if (secs.length < n) return null; let b = Infinity; for (let i = 0; i + n <= secs.length; i++) b = Math.min(b, secs.slice(i, i + n).reduce((a, c) => a + c, 0)); return Math.round(b); };
     r.bestEfforts = {}; const m = Math.min(...secs); if (isFinite(m)) { r.bestEfforts['1000'] = m; r.bestEfforts['1609'] = Math.round(m * 1.609 * 1.01); }
     [[3, '3000'], [5, '5000'], [10, '10000'], [15, '15000'], [21, '21098']].forEach(([n, k]) => { const w = win(n); if (w) r.bestEfforts[k] = w; });
-    // seconds at each heart rate, spread around each km's average (same shape a real import stores)
-    const hist = {}; r.splits.forEach(x => { for (let d = -3; d <= 3; d++) hist[x.hr + d] = (hist[x.hr + d] || 0) + x.sec * ((4 - Math.abs(d)) / 16); });
-    Object.keys(hist).forEach(k => { hist[k] = Math.round(hist[k]); });
-    const bnd = [0.6, 0.7, 0.8, 0.9].map(f => Math.ceil(f * 190 - 1e-9)), zs = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
-    Object.entries(hist).forEach(([k, sec]) => { zs['z' + (1 + bnd.filter(b => +k >= b).length)] += sec; });
-    r.hrZones = { ...zs, hist };
   });
 
   // ── calories burned: typed in by hand from the user's tracker app (about 3 days in 4); the rest fall back to the plan's TDEE ──
@@ -70,22 +64,10 @@
   const targets = { calories: 2350, protein: 160, carbs: 250, fat: 70, waterMl: 3000, plan: { sex: 'male', age: 21, kg: 72, cm: 175, level: 'moderate', bmr: C.bmr({ sex: 'male', kg: 72, cm: 175, age: 21 }) } };
   targets.plan.tdee = C.tdee(targets.plan.bmr, 'moderate');
   const water = Array.from({ length: 35 }, (_, i) => ({ date: F.date(day(34 - i)), ml: Math.round(jit(2400, 500)) }));
-  // weight every ~2 days following the phases: 79.0 → 76.3 (cut), flat-ish through
-  // maintenance, then 76.6 → 72.5 today. Photos are user-uploaded (none in demo until added).
-  const trendKg = (off) => off > 249 ? 76.3 + (off - 250) / 114 * 2.7
-                         : off >= 160 ? 76.6 - (off - 160) / 89 * 0.3
-                         : 72.5 + off / 159 * 4.1;
-  const weight = []; for (let off = 364; off >= 0; off -= 2) weight.push({ date: F.date(day(off)), kg: +(trendKg(off) + (rng() - 0.5) * 0.5).toFixed(1) });
-  const photos = [];
 
   const desc = (a) => a.slice().sort((x, y) => (x.date < y.date ? 1 : -1));
   G.seed = {
     /** Demo-mode importer target: add parsed runs to the in-memory history. */
-    setWeight(date, kg) { const i = weight.findIndex(w => w.date === date); if (i >= 0) weight[i].kg = kg; else { weight.push({ date, kg }); weight.sort((a, b) => (a.date < b.date ? -1 : 1)); } },
-    delWeight(date) { const i = weight.findIndex(w => w.date === date); if (i >= 0) weight.splice(i, 1); },
-    addPhoto(p) { const row = { id: 'ph' + Date.now() + Math.random().toString(36).slice(2, 5), ...p }; photos.push(row); photos.sort((a, b) => (a.date < b.date ? -1 : 1)); return row; },
-    delPhoto(id) { const i = photos.findIndex(x => x.id === id); if (i >= 0) photos.splice(i, 1); },
-    photo(id) { return photos.find(x => x.id === id) || null; },
     setBurn(date, kcal) { const i = burn.findIndex(b => b.date === date); if (i >= 0) burn[i].kcal = kcal; else burn.push({ date, kcal }); },
     delBurn(date) { const i = burn.findIndex(b => b.date === date); if (i >= 0) burn.splice(i, 1); },
     updateRun(id, patch) { const r = runs.find(x => x.id === id); if (r) Object.assign(r, patch); return r; },
@@ -108,7 +90,7 @@
       return { ...r, route, streams: { dist, pace, hr, ele, cad }, bestEfforts: r.bestEfforts || { 1000: Math.round(fastest), 5000: km >= 5 ? Math.round(r.movingSec / km * 5 * 0.98) : undefined } };
     },
     get(kind, p = {}) {
-      const rows = { runs: runs.slice().sort((a, b) => (a.startTime < b.startTime ? 1 : -1)), presets, foodlog: desc(foodlog), targets, water: desc(water), weight: weight.slice(), photos: photos.slice(), burn: burn.slice() }[kind];
+      const rows = { runs: runs.slice().sort((a, b) => (a.startTime < b.startTime ? 1 : -1)), presets, foodlog: desc(foodlog), targets, water: desc(water), burn: burn.slice() }[kind];
       if (!rows) return [];
       if (Array.isArray(rows) && (p.from || p.to)) return rows.filter(r => (!p.from || r.date >= p.from) && (!p.to || r.date <= p.to));
       return Array.isArray(rows) && p.limit ? rows.slice(0, +p.limit) : rows;

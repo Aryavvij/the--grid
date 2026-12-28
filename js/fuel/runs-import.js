@@ -130,7 +130,7 @@
   const sameRun = (a, b) => Math.abs(new Date(a.startTime) - new Date(b.startTime)) <= 90000 && Math.abs(a.distanceM - b.distanceM) <= Math.max(50, b.distanceM * 0.03);
 
   /**
-   * Parse files into runs. opts: { existing: [{startTime, distanceM}], maxHr, onProgress }.
+   * Parse files into runs. opts: { existing: [{startTime, distanceM}], onProgress }.
    * Returns { runs, skipped:[{name,reason}], failed:[{name,reason}], duplicates, ignored }.
    */
   async function parse(files, opts = {}) {
@@ -161,7 +161,7 @@
         const bytes = await e.read(), hash = await sha256(bytes), fmt = ext(e.name);
         const { points, meta } = fmt === 'fit' ? await parseFit(bytes) : fmt === 'gpx' ? parseGpx(bytes) : parseTcx(bytes);
         const row = csvByFile.get(base(e.name)); if (row) matchedCsv.add(row.id);
-        const r = RP().buildRun(points, { ...meta, name: row?.name || meta.name, gear: row?.gear, calories: row?.calories ?? meta.calories, sport: row?.sport || meta.sport, sourceFormat: fmt, fileHash: hash, maxHr: opts.maxHr });
+        const r = RP().buildRun(points, { ...meta, name: row?.name || meta.name, gear: row?.gear, calories: row?.calories ?? meta.calories, sport: row?.sport || meta.sport, sourceFormat: fmt, fileHash: hash });
         if (!r.ok) { report.skipped.push({ name: e.name, reason: r.reason }); continue; }
         accept(r.run, e.name);
       } catch (err) { report.failed.push({ name: e.name, reason: err.message || String(err) }); }
