@@ -9,7 +9,7 @@ Carbon-green aesthetic. Deployed on Vercel (frontend + serverless API). Postgres
 
 | Path | What it is |
 |---|---|
-| `index.html` | The entire frontend — a single ~11,200-line vanilla-JS SPA. No build step, no framework. |
+| `index.html` | The entire frontend — a single ~15,400-line vanilla-JS SPA. No build step, no framework. |
 | `grid-backend/` | Express + Prisma + Postgres API. |
 | `BLUEPRINT.html` | The v2 product blueprint (Carbon-Green upgrade plan). Open it for the intended direction — typed metric engine, Daily Console, Focus Engine, Streak 2.0. Treat it as the spec for new work. |
 | `js/fuel/`, `css/fuel.css` | Runs and Nutrition pages and the Gym PROGRESS tab. Plain scripts loaded with `<script defer>`; each registers with `Grid.registerPage(name, {...})` and mounts into an empty `<div id="page-*">`. Built from the same components as the rest of the app (`fin-section`, `fin-stat-card`, `page-subtitle`, `form-*`, `modal-*`). |
@@ -19,7 +19,7 @@ Carbon-green aesthetic. Deployed on Vercel (frontend + serverless API). Postgres
 
 ## Frontend (`index.html`)
 
-- **One file, vanilla JS.** Views are `<div id="page-*">` sections toggled in JS: `page-home`, `page-calendar`, `page-weekly`, `page-habits`, `page-finances`, `page-workout`, `page-work`, `page-runway`, `page-resume`, plus `page-runs`, `page-nutrition` (rendered by `js/fuel/*`). Auth screens: `tabLogin` / `tabSignup`.
+- **One file, vanilla JS.** Views are `<div id="page-*">` sections toggled in JS: `page-home`, `page-calendar`, `page-weekly`, `page-habits`, `page-finances`, `page-workout` (Gym), `page-runway` (Work), `page-resume`, `page-mindgraph`, plus `page-runs`, `page-nutrition` (rendered by `js/fuel/*`). Auth screens: `tabLogin` / `tabSignup`.
 - **⚠️ Dual storage fork — the #1 source of bugs.** The app runs in two modes:
   - **Auth mode** → calls the backend API.
   - **Demo mode** → reads/writes `localStorage` (keys: `gridHabits`, `gymLogs`, `gridBudget`, `rwProjects`, `rsTabData`, `gridEntries`, `gridFinRecurItems`, etc.). Entering demo **wipes** ~14 keys.
@@ -33,9 +33,9 @@ Carbon-green aesthetic. Deployed on Vercel (frontend + serverless API). Postgres
   - `src/index.js` — local long-lived server (`npm start`).
   - `api/index.js` — Vercel serverless export.
 - **Auth is solid:** passport + Google OAuth + JWT in httpOnly cookie (`grid_token`), bcrypt (12 rounds), constant-time login compare. `requireAuth` middleware (`src/middleware/auth.js`) reads cookie or `Authorization: Bearer`. All data routes call `router.use(requireAuth)`.
-- **Routes** (`src/routes/`): `auth`, `profile`, `habits`, `gym`, `finance`, `calendar`, `projects`, `resume` — mounted under `/api/*`.
+- **Routes** (`src/routes/`): `auth`, `profile`, `habits`, `metrics`, `planning`, `gym`, `finance`, `calendar`, `projects`, `resume`, `runs`, `nutrition`, `progress` (only calories burned is live) — mounted under `/api/*`. `metrics` (typed metrics, partial credit) is built but the frontend does not call it yet; Habits still use `habits`.
 - **Lib** (`src/lib/`): `db.js` (Prisma client), `jwt.js`, `passport.js`.
-- **Prisma models** (`prisma/schema.prisma`): `User`, `UserProfile`, `Habit` + `HabitLog`, `GymSplit` + `GymLog`, `BudgetCategory` + `Transaction`, `CalendarEvent`, `Project`, `ResumeData`. Habit logs are binary (`completed: Boolean`, unique `(habitId, loggedDate)`).
+- **Prisma models** (`prisma/schema.prisma`, 26 tables): `User`, `UserProfile`, `Habit` + `HabitLog`, `MetricDef` + `MetricLog`, `GymSplit` + `GymLog`, `BudgetCategory` + `Transaction`, `CalendarEvent`, `Project`, `ResumeData`, planning tables (timetable, weekly tasks, study sessions), `RunActivity`, nutrition tables (`MealPreset`, `FoodLog`, `WaterLog`, `NutritionTargets`) and some dormant ones (weight, photos, sleep, tokens; see comments in the schema). Habit logs are binary (`completed: Boolean`, unique `(habitId, loggedDate)`).
 
 ### Security posture (hardened — keep it this way)
 - `helmet` (CORP relaxed to cross-origin for the API), `express-rate-limit` (global 300/15min + strict 10/15min on auth), `zod` validation, 1mb body cap, `trust proxy = 1`.
@@ -54,6 +54,8 @@ npm run db:deploy    # prisma migrate deploy (production)
 npm run db:studio    # Prisma Studio
 ```
 Frontend has no build — open `index.html` (Live Server) or it's served statically by Vercel.
+
+Tests (no database needed, API tests stub it): `node tests/run-all.js` from the repo root. CI runs the same command on every push (`.github/workflows/ci.yml`). Production migrations are applied by hand with `npm run db:deploy` *before* pushing code that needs them, and only after asking the owner.
 
 ## Conventions
 

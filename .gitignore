@@ -19,3 +19,10 @@ Enhancing Grid Demo and Login UI.md
 
 # Personal run exports (GPS tracks), not project source
 Runs/
+
+# Private files that live next to the code. This repo is PUBLIC, so never commit these.
+Understanding/
+cv_format.pdf
+grid_project_brief.pdf
+Grid_Project_Review.pdf
+grid-backend/.env

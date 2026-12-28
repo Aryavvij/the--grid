@@ -4,11 +4,11 @@ Node.js + Express + PostgreSQL backend for The Grid personal OS.
 
 ## Stack
 
-- **Runtime**: Node.js 18+
+- **Runtime**: Node.js 22+ (Vercel runs it as a serverless function via `api/index.js`)
 - **Framework**: Express
 - **Database**: Supabase (PostgreSQL) via Prisma ORM
 - **Auth**: JWT (httpOnly cookies) + Google OAuth 2.0
-- **Deploy**: Railway (backend) + Supabase (database)
+- **Deploy**: Vercel (serverless API) + Supabase (database)
 
 ---
 
@@ -81,19 +81,17 @@ You can verify the tables appeared in **Supabase → Table Editor**.
 5. Application type: **Web application**
 6. Authorized redirect URIs:
    - Local: `http://localhost:4000/api/auth/google/callback`
-   - Production: `https://your-railway-app.up.railway.app/api/auth/google/callback`
+   - Production: `https://<your-api-domain>/api/auth/google/callback`
 7. Copy the Client ID and Secret into your `.env`
 
 ---
 
-## Deploy to Railway (backend only — DB is on Supabase)
+## Deploy (Vercel for the API, Supabase for the database)
 
-1. Push this folder to GitHub (inside the `aryavvij` repo, under `grid-backend/`)
-2. Go to [railway.app](https://railway.app) → New Project → Deploy from GitHub
-3. Select the `aryavvij` repo, set root directory to `grid-backend`
-4. In **Variables**, add all env vars from your `.env` (DATABASE_URL, DIRECT_URL, JWT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FRONTEND_URL, BACKEND_URL)
-5. Set `BACKEND_URL` to your Railway app URL (e.g. `https://grid-backend.up.railway.app`)
-6. Railway auto-deploys on every push to main — `railway.toml` handles running migrations on deploy
+1. Import the repo in Vercel as its own project with root directory `grid-backend` (`vercel.json` routes everything to `api/index.js`).
+2. In **Environment Variables**, add everything from your `.env` (DATABASE_URL, DIRECT_URL, JWT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FRONTEND_URL, BACKEND_URL).
+3. Every push to `main` deploys the API.
+4. **Migrations are applied by hand, before pushing code that needs them:** `npm run db:deploy` with the production `DATABASE_URL` / `DIRECT_URL`. (Never run tests against the production database; the test suite stubs the database.)
 
 ---
 
@@ -118,3 +116,10 @@ You can verify the tables appeared in **Supabase → Table Editor**.
 | GET/POST | /api/calendar/events | ✓ | Calendar events |
 | GET/POST | /api/projects | ✓ | Work projects |
 | GET/PUT | /api/resume | ✓ | Resume data |
+| GET/PUT | /api/planning/timetable, /tasks | ✓ | Weekly timetable and tasks |
+| GET/POST/DELETE | /api/planning/study | ✓ | Study sessions |
+| GET | /api/planning/plan-vs-actual | ✓ | Timetable vs study sessions |
+| GET/POST/DELETE | /api/metrics, /api/metrics/:id/logs | ✓ | Typed metrics (built on the server, not yet used by the app) |
+| GET/POST/PUT/DELETE | /api/runs | ✓ | Imported runs (list, detail, import, rename, delete) |
+| GET/POST/PUT/DELETE | /api/nutrition/presets, /log, /water, /targets | ✓ | Meal presets, food log, water, plan |
+| GET/PUT/DELETE | /api/progress/burn | ✓ | Calories burned (typed in by hand) |

@@ -1,2 +1,8 @@
-# Personal GPS exports (home routes): never upload these when deploying
+# Personal files that must never be uploaded when deploying
 Runs/
+Understanding/
+cv_format.pdf
+grid_project_brief.pdf
+Grid_Project_Review.pdf
+Previous Files/
+Ethos-Hub-main/

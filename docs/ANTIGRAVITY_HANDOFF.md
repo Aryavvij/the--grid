@@ -7,7 +7,9 @@ Written 2026-10-08, from the Claude Code session that built the last two weeks o
 
 ---
 
-> **Update 2026-10-24:** deployed that day: Nutrition `+ ADD MANY` table and multi-code quick log; Runs heart-rate zones (migration `20261024120000_profile_max_hr` applied to production). The user then **dropped heart rate**: the zones card is gone, the Fitbit-data import was cancelled, and the pace-vs-heart-rate chart was replaced by **pace zones** (six zones from a threshold pace estimated from the user's own best efforts; see `docs/HANDOFF.md`, Runs). The pace-zone change needs only a push + frontend deploy (the API list now also returns `splits`; no migration). The heart-rate histogram, `user_profiles.max_hr` and `/api/runs/settings` are dormant leftovers. The `Runs/` folder is the user's own Strava `.fit` exports (git- and deploy-ignored); leave it alone.
+> **Update 2026-10-24:** deployed that day: Nutrition `+ ADD MANY` table and multi-code quick log; Runs heart-rate zones (migration `20261024120000_profile_max_hr` applied to production). The user then **dropped heart rate**: the zones card is gone, the Fitbit-data import was cancelled, and the pace-vs-heart-rate chart was replaced by **pace zones** (six zones from a threshold pace estimated from the user's own best efforts; see `docs/HANDOFF.md`, Runs). The pace-zone change needs only a push + frontend deploy (the API list now also returns `splits`; no migration). That heart-rate code was deleted on 2026-12-28; only the columns `user_profiles.max_hr` and `run_activities.hr_zones` remain, unused. The `Runs/` folder is the user's own Strava `.fit` exports (git- and deploy-ignored); leave it alone.
+
+> **Update 2026-12-28 ("Phase 0" cleanup, not yet committed or deployed):** root `README.md` with screenshots and an architecture diagram; GitHub Actions CI (`.github/workflows/ci.yml`, same command as local); deleted dead code (weight and photo routes and demo data, the max-HR route, all heart-rate-zone code, `railway.toml`); fixed a bug where a `?mode=demo` link left Runs and Nutrition calling the API; refreshed `CLAUDE.md` and `grid-backend/README.md`; `.gitignore` now protects private files because **the repo is public**. The overall plan is Phase 1 (password reset, delete account, remove the demo-vs-account storage split, wire or delete the metric engine), Phase 2 (manual run entry + natural-language logging with Claude), Phase 3 (README polish, demo video, "how it works" pages). Pending owner OK: dropping the unused empty tables `health_sleep` and `health_tokens` (needs a migration).
 
 ---
 
@@ -98,7 +100,7 @@ Written 2026-10-08, from the Claude Code session that built the last two weeks o
 | **Gym** | Working | Weekly split (editable text box), muscle growth, overview and log, PROGRESS tab (1RM trends, PRs, plateaus). A real account starts with an empty split. |
 | **Runs** | Working | Strava file import in the browser, run detail, personal bests, shoe mileage. Opens instantly. **Not yet tried by the user on a real Strava export.** |
 | **Nutrition** | Working | Preset quick-log (`S1`, `2x S1 dinner`), diary, plan, water, trends (calories, protein, macro split). Opens instantly. |
-| **Deficit** | **Removed** (2026-10-08) | Page and code deleted. `/api/progress` routes and the tables `weight_logs`, `progress_photos`, `health_daily` kept; last present at commit `84c7b94`. |
+| **Deficit** | **Removed** (2026-10-08) | Page and code deleted. the `/api/progress` weight and photo routes were deleted 2026-12-28; the tables `weight_logs`, `progress_photos`, `health_daily` kept; last present at commit `84c7b94`. |
 | **Work** (menu: Runway) | Working | Projects (progress is hand-set 0-100), queue, study / focus timer and sessions. |
 | **Résumé** | Working | Overview of entries, **PDF generator** in the exact format of `cv_format.pdf`: US Letter, Computer Modern font, small-caps headings, two-row subheadings, 10 pt bullets. Preview is an iframe of the page that prints; it marks where page 1 ends. Header and skills editor under HEADER & SKILLS. |
 | **Mindgraph** | Working | Real data only for real accounts (24 nodes on a nearly empty account); demo is padded to 315 nodes. |
@@ -164,7 +166,7 @@ Written 2026-10-08, from the Claude Code session that built the last two weeks o
 - The dual-storage fork still exists (BLUEPRINT proposes one API client with an offline queue; the groundwork is `gridSync` + `GridQueue`).
 - The rate limiter's counters are per server instance on Vercel and reset on cold start; a shared store (Upstash Redis) would make limits hard guarantees.
 - Unused tables (`health_sleep`, `health_tokens`, most of `health_daily`) and the kept `/api/progress` routes could be dropped with a migration, **only with the user's OK** (it destroys saved weights and photos).
-- `CLAUDE.md` is partly out of date: it says `index.html` is about 11,200 lines (now 15,400) and its route list omits `metrics`, `planning`, `runs`, `nutrition`, `progress`. Trust the code and this document where they differ.
+- ~~`CLAUDE.md` is partly out of date~~ refreshed 2026-12-28 (page list, routes, models, tests).
 
 **Ideas the user has not asked for** (do not start without being asked): edit a run's date, merge duplicate runs, a weekly digest, barcode food lookup.
 
